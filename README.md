@@ -1,67 +1,165 @@
-# DS Downloader v5.6 Beta
+<div align="center">
+  <img src="assets/lightning.png" alt="DS Downloader logosu" width="90" />
+  <h1>DS Downloader</h1>
+  <p><strong>Çok parçalı indirme. Tek bir sade arayüz.</strong></p>
+  <p>Windows için ücretsiz, açık kaynaklı ve aria2 tabanlı indirme yöneticisi.</p>
+  <a href="https://github.com/doganersrm/DS-Downloader/releases/tag/v5.6-beta"><img alt="Sürüm: 5.6 Beta" src="https://img.shields.io/badge/sürüm-5.6%20Beta-38BDF8?style=flat-square" /></a>
+  <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D4?style=flat-square&logo=windows" />
+  <img alt="Python" src="https://img.shields.io/badge/Python-Tkinter-3776AB?style=flat-square&logo=python&logoColor=white" />
+  <a href="LICENSE"><img alt="MIT lisansı" src="https://img.shields.io/badge/license-MIT-2EA043?style=flat-square" /></a>
+  <br /><br />
+  <a href="https://github.com/doganersrm/DS-Downloader/releases/download/v5.6-beta/DS_Downloader_v5_6.zip"><img alt="Windows için indir" src="https://img.shields.io/badge/Windows%20için%20indir-v5.6%20Beta-0E7490?style=for-the-badge" /></a>
+  <p><a href="https://github.com/doganersrm/DS-Downloader/releases">Sürümler</a> · <a href="#kurulum">Kurulum</a> · <a href="#tarayıcı-entegrasyonu">Tarayıcı entegrasyonu</a> · <a href="README.en.md">English</a></p>
+</div>
 
-Kompakt Windows indirme yöneticisi (Python/Tkinter + aria2 + Chrome/Edge Manifest V3).
+---
 
-## Güncelleme ve kurulum
-1. Eski uygulamayı tepsiden **Çıkış** ile tamamen kapatın. Aktif işlerin oturumu kaydedilir.
-2. ZIP'i ayrı bir klasöre çıkartıp `Kurulum.bat` dosyasını çalıştırın. Kurulum mevcut `%LOCALAPPDATA%\Programs\DSDownloader` klasörünü günceller, gerekli bağımlılıkları kurar ve Windows EXE'lerini yerel olarak oluşturur.
-3. Chrome `chrome://extensions`, Edge `edge://extensions`: daha önce yüklenmiş DS Download Capture eklentisini **Yenile** düğmesiyle güncelleyin. Sabit eklenti ID korunmuştur. İlk kurulumda geliştirici modunu açıp Paketlenmemiş öğe yükle üzerinden `%LOCALAPPDATA%\Programs\DSDownloader\extension` klasörünü seçin.
-4. Eklentiyi açın. Test sonucu `Bağlı · 5.6.0` olmalıdır. Otomatik yakalamayı açın; önceki minimum boyut tercihi korunur (her dosya için Tümü seçin).
-5. Normal, oturum gerektirmeyen HTTP/HTTPS dosyası indirmeyi deneyin. Aktarım başarılı olduğunda sağ alttaki mini panel otomatik açılır.
+## Neden DS Downloader?
 
-Eklenti mağazada yayımlanmadığından Chrome/Edge ilk kurulumda manuel onay ister. Çerezler, kimlik doğrulama bilgileri, DRM ve tek kullanımlık URL'ler desteklenmez. Tarayıcı indirmesi, uygulamada bekleyen iş oluşturulmadan iptal edilmez. Devralma başarısızsa eklenti tarayıcı indirmesini sürdürmeyi dener.
+1 Gbit/s internet bağlantısına rağmen bir Ubuntu ISO dosyasının indirilmesinin bir saat süreceğini söyleyen bir arkadaşım, bu projenin çıkış noktası oldu. Kendisine `aria2` ile çok parçalı indirme yöntemini gösterdim. Terminal komutlarını her seferinde çalıştırmak istemediğini söyleyince, GPT desteğiyle bu yöntemi herkesin kullanabileceği bir masaüstü uygulamasına dönüştürmeye başladım.
 
-## 5.6: Düzeltmeler
-- Başarılı kullanıcı iptalinde iş aria2 sonuç listesinden ve SQLite geçmişinden kaldırılır. Silme kutusu seçilmediyse kısmi dosya ve devam bilgisi korunur. Seçildiyse önce indirme durdurulur, dosya kimliği ve diğer işlerle çakışma kontrol edilir, iptal doğrulanır, dosya ile `.aria2` kontrol dosyası temizlenir. aria2'nin kontrol dosyasını yeniden oluşturması ve geçici dosya kilitleri için ek kontroller vardır. Doğrulama veya temizleme başarısızsa güvenlik nedeniyle kayıt/hata gösterilir; başka dosyalar otomatik silinmez.
-- Önceki iptal kayıtlarını bir kayda sağ tıklayıp **İptal edilen kayıtları temizle** ile kaldırabilirsiniz. Bu sadece listeyi temizler, eski kısmi dosyalara dokunmaz. Eski `.aria2` dosyaları ancak aynı dosyaya ait aktif/duraklatılmış iş olmadığından ve yeniden devam etmek istemediğinizden eminseniz elle silinmelidir.
-- Alt üç nokta düğmesi ve liste sağ tık menüsündeki klasör seçeneği kaldırıldı. Alt **Klasör** düğmesi doğrudan ayarlardaki kayıt klasörünü açar. Yeni kullanıcılar için varsayılan `Downloads` (İndirilenler); mevcut kullanıcı tercihi korunur.
-- Ayarlar ilk tıkta, ana pencerenin ortasında, koyu özel başlıkla açılır ve başlığından sürüklenebilir. Klasör seçme penceresinin sahibi ayarlar ekranıdır.
-- **–** ana pencereyi normal görev çubuğuna küçültür. Görev çubuğundan açınca özel başlık geri gelir. **X** pencereyi gizler ve sistem tepsisindeki yıldırım üzerinden çalışmaya devam eder. Tepsi hazır değilse görev çubuğuna küçültme güvenli yedek davranıştır. Tepsi tek/çift tık ve otomatik mini panel davranışı korunur. Gerçek çıkış tepsi menüsünden/mini güç simgesinden yapılır.
-- Chrome ve Edge bağlantı düğmeleri ayrı, numaralı yönergeler gösterir; doğru uzantı sayfası otomatik açılır ve klasör yolu panoya kopyalanır.
+DS Downloader, güçlü bir açık kaynak indirme motorunu sade bir arayüzle birleştirir. Terminal komutlarıyla uğraşmadan bağlantıları ekleyebilir, indirmelerini yönetebilir ve tarayıcından doğrudan programa aktarabilirsin.
 
-### İlk tarayıcı kurulumu
-Chrome: `chrome://extensions` → sağ üst **Geliştirici modu** → **Paketlenmemiş öğe yükle**. Edge: `edge://extensions` → sol menüde **Geliştirici modu** → **Paketlenmemiş öğe yükle** (dar pencerede menüyü açın). Açılan Windows klasör seçicisinde panodaki yolu Ctrl+V ile yapıştırın ve **Klasör Seç** deyin. Daha önce yüklediyseniz yalnızca **Yenile** ve açık sayfaları yenileme yeterlidir. Uzantılar menüsünde DS Download Capture'ı sabitleyin, açın, Test'e basın ve otomatik yakalamayı etkinleştirin. Mağaza dışı ilk yükleme kullanıcı onayı gerektirir.
+## Ekran görüntüleri
 
-Resmî rehberler: https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world ve https://learn.microsoft.com/en-us/microsoft-edge/extensions/getting-started/extension-sideloading .
+### Ana pencere
 
-## 5.5: İptal ve klasör erişimi
-- Mini panelde her aktif, sıradaki veya duraklatılmış işin yanında küçük kare iptal düğmesi vardır. Ana ve mini pencere aynı özel koyu temalı onayı kullanır.
-- “Kısmi dosyayı da sil (kalıcı)” varsayılan olarak kapalıdır. Seçilirse iptal doğrulandıktan sonra yalnızca doğrulanmış dosya ve varsa `.aria2` kontrol dosyası silinir; çöp kutusuna gönderilmez. Başka bir işin kullandığı, ana dosyası değişmiş veya güvenli biçimde doğrulanamayan hedefler silinmez. Dosya konumu henüz belli değilse yalnızca iptal yapılabilir.
-- Ana pencerede İptal yanındaki Klasör düğmesi ayarlardaki indirme klasörünü açar. İndirme satırına çift tıklamak ise seçili dosyanın bulunduğu klasörü açar.
-- Önceki ayarlar ve geçmiş korunur; Windows üzerinde gerçek entegrasyon testi gereklidir.
+<p align="center"><img src="docs/screenshots/main-window.png" alt="DS Downloader ana penceresi, Ubuntu ISO indirmesi ve 16 bağlantı" width="900" /></p>
 
-## 5.4: İşlem geri bildirimi ve koyu bildirimler
-- Düğmeler fare üzerine gelince hafif renk değiştirir, basılı durum ve 160 ms tıklama geri bildirimi vardır. Geçersiz veya bekleyen işlemler devre dışıdır.
-- Ana ve mini pencere aynı işlem kuyruğunu kullanır. Bir dosya için bekleyen ikinci duraklatma/sürdürme/iptal komutu kabul edilmez. Mini panel bekleyen işlemi metinle gösterir.
-- Yerel aria2 kontrol ve durum çağrılarının zaman aşımı 2 saniyeden 8 saniyeye, diğer çağrılar 4 saniyeye çıkarıldı. Zaman aşımı sonrası hedef durum sorgulanır; mutasyon körlemesine tekrarlanmaz. Uygulanmış işlem oturum kaydetme hatası nedeniyle başarısız sayılmaz; periyodik kaydetme etkin kalır.
-- Tarayıcı istekleri tek tek işlenir ve UI işlem komutları sonraki tarayıcı isteklerine göre önceliklidir; devam eden bir ağ doğrulaması anında kesilmez.
-- Hata, bilgi, mükerrer bağlantı, tarayıcı kurulum rehberi ve iptal onayları özel koyu temalı pencerelerde gösterilir. Mini panelden başlatılan bir işlemin hatası panel açıkken içindeki mesaj alanında görünür. Otomatik açık mini panel bekleyen işlem veya hata mesajı sürerken gizlenmez; dışarı tıklayarak kapatılabilir.
-- Windows klasör seçim penceresi işletim sistemine aittir ve değiştirilmemiştir. Gerçek Windows RPC zaman aşımı sorununun kaynağı kullanıcı günlükleri olmadan kesinleştirilememiştir.
+Dosya adı, indirme durumu, ilerleme, boyut, hız, kalan süre ve gerçek bağlantı sayısı tek ekranda. Üstte canlı toplam hız grafiği, altta çok parçalı indirme ilerlemesi bulunur.
 
-## 5.3: Aynı bağlantının ikinci kez indirilmesi
-- Eklentide yinelenen eşzamanlı gönderimler ve bağlantı üstü düğmenin olay yayılımı engellenir.
-- Masaüstü motoru aynı URL'yi aktif, sırada veya duraklatılmış işlerde tekrar kabul etmez. aria2'nin halen tuttuğu tamamlanmış kayıt ve dosya varsa da uyarır; geçmişi temizleyerek yeniden indirmek mümkündür. Eski SQLite geçmişinde URL tutulmadığından eski tamamlanan indirmeler karşılaştırılmaz.
-- Tarayıcı devralması, manuel ekleme ve farklı tarayıcılar ortak kontrole tabidir. Yönlendirmede özgün ve son URL karşılaştırılır (çalışan oturumda); farklı sorgu parametreleri ve farklı ayna URL'leri farklı bağlantı kabul edilir.
-- Mevcut iş korunur; ikinci DS işi açılmaz. Tarayıcıdaki kopya yalnızca mevcut DS işinin güvenli olduğu doğrulanınca iptal edilir. Bekleyen aktarım çakışmasında tarayıcı kopyası korunur. Önceden oluşmuş mükerrer işler otomatik silinmez.
-- Eklentiyi yeniledikten sonra açık sayfaları da yenileyin.
+### Hızlı görünüm ve tarayıcı eklentisi
 
-## Arayüz
-- Ana pencere 790 × 410 mantıksal piksel; özel başlık, hız grafiği, filtreler, gerçek parça ve bağlantı sayısı göstergeleri.
-- 16 mantıksal piksel boyutunda kenarları yumuşatılmış özgün çizgi ikonları; ikon düğmeleri varsayılan olarak arka plansız. Sağ tık menüsü yalnızca DS Downloader başlığı, ince ayırıcı çizgiler ve mavi zemin üzerinde metin içerir. Windows sistem DPI farkındalığı ilk pencere öncesi etkinleştirilir; temel pencere ve kontrol boyutları ölçeklenir. Çoklu monitör ve gerçek yüksek DPI testi henüz yapılmadı. İnce scrollbar ve başlıksız ayarlar korunur.
-- Tepsiye tek tık: sabit 256 piksel genişlikte mini panel. Çift tık: ana pencere. Sağ tık: koyu özel menü.
-- Mini panel sürüklenmez, aktif/son aktarılan dosyayı, toplam hızı, ilerlemeyi ve kalan süreyi gösterir. Eklentinin başarılı ekleme/devralma olayından sonra açılır ve beş saniye etkileşim olmazsa yaklaşık 200 ms kayarak kapanır. Dışarı tıklama kapatır. Üstte toplu duraklat/sürdür/çıkış, altta ana pencere ve klasör.
-- Windows 11 dış pencere köşeleri için DWM tercih ayarı korunur; sistem bunu desteklemezse dış köşeler düz kalabilir. Windows DPI/çoklu monitör görünümü burada test edilmedi; konum birincil çalışma alanına göre hesaplanır.
+<table>
+  <tr>
+    <th width="50%">Sistem tepsisi · DS / LIVE</th>
+    <th width="50%">Chrome / Edge · DS Download Capture</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/quick-view.png" alt="Sistem tepsisi hızlı görünümü ve canlı hız grafiği" width="270" /></td>
+    <td align="center"><img src="docs/screenshots/browser-extension.png" alt="Tarayıcı eklentisi, otomatik yakalama ayarları ve yinelenen bağlantı uyarısı" width="309" /></td>
+  </tr>
+  <tr>
+    <td>Arka plandaki indirmeleri ana pencereyi açmadan takip et, duraklat, sürdür veya iptal et.</td>
+    <td>İndirme bağlantılarını otomatik yakala, sayfadaki dosyaları keşfet veya bir bağlantıyı elle gönder.</td>
+  </tr>
+</table>
 
-## Performans
-- 1–16 paralel bağlantı (varsayılan 16), minimum parça boyutu 1 MiB; önceki kullanıcı ayarı korunur.
-- Yeni aria2 global disk önbelleği 64 MiB (varsayılan 16 MiB yerine); disk I/O darboğazında fayda sağlayabilir.
-- HTTP keep-alive açık, global hız sınırı 0 (sınırsız). TLS doğrulaması ve yeniden deneme ayarları korunur.
-- Değişmeyen tamamlanmış geçmiş kayıtları tekrar yazılmaz.
-- Gerçek hız sunucu, internet ve disk hızına, Range desteğine ve bağlantı sınırlamalarına bağlıdır. Tek sunucuda 16 aria2 bağlantısı sınırını aşmıyoruz; hız artışı ölçülmedi. 16 bağlantı bazı sunucularda yavaşlamaya neden olabilir, 4/8 de deneyilebilir.
+*Ekran görüntüleri v5.6 uygulamasından alınmıştır. Görünen hızlar örnektir; bir performans garantisi değildir.*
 
-## Veriler ve sorun giderme
-Mevcut `%LOCALAPPDATA%\DSDownloaderV2` veri klasörü, SQLite geçmişi, ayarları ve aria2 oturumu korunur. Yarım kalan dosyaların `.aria2` kontrol dosyalarını silmeyin. Ayarlar ekranından klasör ve bağlantı sayısı değiştirilebilir.
-Açılış kilitlenirse `Guvenli_Mod.bat` çalıştırın; `startup.log`, `startup-stack.log`, `engine.log` dosyalarını kontrol edin. Güvenli mod tepsi ve özel başlıkları devre dışı bırakır.
+## Özellikler
 
-## Testler
-Linux/Xvfb üzerinde 27 çekirdek/işlem testi (kontrol dosyası yenileme, geçici kilit, gerçek dosya değişimi ve geçmişten kaldırma dahil), 5 tarayıcı aktarım simülasyonu, normal/güvenli mod açılış, ana/mini UI, tek/çift tıklama, otomatik gizlenme, ayarlar, özel menü, tıklama/hover, komut tekrarını engelleme, panel içi hata ve koyu iptal onayı test edildi. Yeni pencere regresyon testleri Openbox altında ilk tıkta ortalanmış ayarlar, sürükleme bağları, tarayıcı yönergesi, menü sadeleştirme, görev çubuğuna küçültme/geri yükleme ve tepsiye gizleme/geri yüklemeyi doğrular. Testlerde motor ve tarayıcı davranışları simüle edilmiştir. `tests/` altında kaynak testleri vardır. Windows EXE derleme, gerçek tepsi mesajları, Chrome/Edge entegrasyonu ve gerçek ağ performansı hedef bilgisayarda doğrulanmalıdır. ZIP hazır EXE içermiyor; kurulum EXE'leri oluşturur.
+| İndirme motoru | Masaüstü ve tarayıcı |
+| :--- | :--- |
+| Dosya başına 1–16 paralel bağlantı | Kompakt koyu tema ve canlı hız grafiği |
+| Çok parçalı indirme ve otomatik birleştirme | Sistem tepsisinde arka planda çalışma |
+| Duraklatma ve kaldığı yerden sürdürme | Tek tıkla hızlı görünüm, çift tıkla ana pencere |
+| İndirme kuyruğu ve SQLite geçmişi | Chrome ve Edge için Manifest V3 eklentisi |
+| Hız, kalan süre ve bağlantı sayısı | Otomatik yakalama ve sayfa bağlantısı keşfi |
+| Aynı bağlantının tekrar eklenmesini önleme | Bağlantı üzerinde ve sağ tık menüsünde indirme |
+| İptalde isteğe bağlı kısmi dosya temizliği | Tarayıcıdan aktarımda beş saniyelik hızlı görünüm |
+
+## Kurulum
+
+**Gereksinimler:** Windows 10 veya 11, internet bağlantısı; Python veya aria2 eksikse otomatik kurulum için WinGet gerekir. Bu sürüm beta aşamasındadır.
+
+1. [DS Downloader v5.6 Beta ZIP paketini indir](https://github.com/doganersrm/DS-Downloader/releases/download/v5.6-beta/DS_Downloader_v5_6.zip).
+2. ZIP dosyasının tamamını bir klasöre çıkart.
+3. `Kurulum.bat` dosyasını çalıştır ve ekrandaki kurulum işlemlerinin tamamlanmasını bekle.
+4. Oluşturulan masaüstü veya Başlat menüsü kısayolundan DS Downloader'ı aç.
+
+Kurulum, gerekli Python bağımlılıklarını ve aria2 motorunu hazırlar; PyInstaller ile uygulamanın ve yerel tarayıcı köprüsünün EXE dosyalarını bilgisayarında oluşturur. Chrome ve Edge için Native Messaging kayıtlarını da hazırlar.
+
+> **Not:** ZIP içerisinde önceden derlenmiş bir EXE veya MSI kurulum paketi bulunmaz. İlk tarayıcı eklentisi kurulumu aşağıdaki manuel adımları gerektirir.
+
+Uygulamanın kurulduğu klasör:
+
+```text
+%LOCALAPPDATA%\Programs\DSDownloader
+```
+
+Varsayılan indirme konumu Windows İndirilenler klasörüdür. Ayarlardan değiştirilebilir.
+
+## Tarayıcı entegrasyonu
+
+Ana programdaki Ayarlar bölümünden **Chrome ile bağlan** veya **Edge ile bağlan** seçeneğine bas. Program uzantı sayfasını açar ve eklenti klasörünün yolunu panoya kopyalar.
+
+| Google Chrome | Microsoft Edge |
+| :--- | :--- |
+| `chrome://extensions` | `edge://extensions` |
+| Sağ üstte Geliştirici modu | Sol menüde Geliştirici modu |
+| Paketlenmemiş öğe yükle | Paketlenmemiş öğe yükle |
+
+1. İlgili tarayıcının uzantılar sayfasında geliştirici modunu aç.
+2. **Paketlenmemiş öğe yükle** düğmesine bas.
+3. Açılan Windows klasör seçicisinde aşağıdaki yolu seç ve onayla. Yolu tarayıcının adres çubuğuna yazma.
+
+   ```text
+   %LOCALAPPDATA%\Programs\DSDownloader\extension
+   ```
+
+4. Tarayıcıdaki uzantılar menüsünden **DS Download Capture** eklentisini sabitle.
+5. Eklentiyi aç ve **Test** düğmesine bas. `Bağlı · 5.6.0` durumunu kontrol et.
+6. Otomatik yakalamayı etkinleştir. Tüm dosyaları yakalamak için minimum boyutu **Tümü** olarak seç.
+
+Eklenti Chrome Web Store veya Microsoft Edge Add-ons mağazasında yayımlanmadığından ilk kurulum kullanıcı onayı gerektirir. Yeni sürüme geçerken uygulamadan tamamen çık, yeni pakette `Kurulum.bat` dosyasını çalıştır, uzantılar sayfasında **Yenile** seçeneğine bas ve açık web sayfalarını yenile.
+
+## Kullanım
+
+- **Manuel indirme:** Ana pencerede HTTP/HTTPS dosya bağlantısını yapıştır ve İndir'e bas.
+- **Tarayıcıdan indirme:** Otomatik yakalamayı kullan, bağlantı üzerindeki DS düğmesine bas veya eklentiden bağlantıyı gönder.
+- **Hızlı görünüm:** Sistem tepsisindeki yıldırıma tek tıkla ulaş; çift tık ana pencereyi açar. Tarayıcıdan başarılı aktarım sonrası panel kendiliğinden açılır ve etkileşim yoksa yaklaşık beş saniye sonra gizlenir.
+- **Arka plan:** Küçült düğmesi pencereyi görev çubuğuna indirir; X düğmesi pencereyi tepsiye gizler. Tamamen kapatmak için sistem tepsisi menüsünden Çıkış'ı seç.
+- **İptal:** İstersen kısmi dosyayı ve `.aria2` devam bilgisini kalıcı olarak silebilirsin. Bu seçenek varsayılan olarak kapalıdır.
+
+## Çok parçalı indirme nasıl çalışır?
+
+DS Downloader, [aria2](https://github.com/aria2/aria2) motorunu kullanır. Bu yaklaşımın terminal karşılığı örneğin şöyledir:
+
+```bash
+aria2c -x 16 -s 16 -k 1M -c "https://example.com/dosya.iso"
+```
+
+Sunucu HTTP Range isteklerini desteklediğinde motor dosyanın farklı byte aralıklarını eşzamanlı indirir ve doğru konumlarına yazar. Yarım kalan işlerin devam bilgileri korunur. DS Downloader'da bu ayarları komut satırı yerine arayüzden yönetebilirsin.
+
+16 bağlantı her zaman 16 kat hız anlamına gelmez. Gerçek hız sunucunun bağlantı ve bant genişliği sınırlarına, ağ ve disk performansına bağlıdır. Bazı sunucularda 4 veya 8 bağlantı daha iyi sonuç verebilir.
+
+## Teknik yapı ve güvenlik
+
+| Bileşen | Teknoloji |
+| :--- | :--- |
+| Masaüstü | Python, Tkinter, Pillow, pystray |
+| İndirme motoru | aria2 / yerel JSON-RPC |
+| İndirme geçmişi | SQLite |
+| Tarayıcı eklentisi | JavaScript, Manifest V3 |
+| Yerel iletişim | Chrome / Edge Native Messaging |
+| EXE oluşturma | PyInstaller |
+
+Eklenti HTTP/HTTPS sayfalarında bağlantı keşfi ve indirme yakalama için geniş site izinleri ister. Tarayıcı çerezleri veya oturum kimlik bilgileri indirme motoruna aktarılmaz. Tarayıcıdaki indirme, masaüstü uygulaması işi kabul etmeden iptal edilmez; aktarım başarısız olursa eklenti tarayıcı indirmesini sürdürmeyi dener.
+
+## Bilinen sınırlamalar ve destek
+
+- Oturum açma gerektiren, tek kullanımlık veya DRM korumalı bağlantılar desteklenmez. Normal HTTP/HTTPS dosya indirmeleri hedeflenir.
+- Firefox desteği mevcut değildir.
+- Windows ortamları, DPI ayarları ve ağ koşulları arasında farklı davranışlar oluşabilir. v5.6 bir **beta** sürümüdür; otomatik testler gerçek Windows ve tarayıcı testinin yerini tutmaz.
+- Açılış sorunu yaşanırsa `Guvenli_Mod.bat` kullanılabilir. Hata günlükleri `%LOCALAPPDATA%\DSDownloaderV2` altında bulunur.
+
+Ayrıntılı değişiklik geçmişi, test kapsamı ve sorun giderme: [Teknik notlar](docs/technical-notes.md).
+
+## Katkıda bulun
+
+Bu proje geri bildirim ve katkılara açıktır. Hata bildirirken Windows sürümünü, DS Downloader sürümünü, ilgili tarayıcıyı ve hatayı tekrar oluşturmak için izlediğin adımları ekle. Günlük veya URL paylaşmadan önce özel bilgileri temizle.
+
+[Hata bildir veya özellik öner](https://github.com/doganersrm/DS-Downloader/issues) · [Pull request gönder](https://github.com/doganersrm/DS-Downloader/pulls)
+
+## Lisans
+
+DS Downloader kaynak kodu [MIT Lisansı](LICENSE) ile yayımlanmaktadır. aria2 ve kullanılan üçüncü taraf kütüphaneler kendi lisanslarına tabidir; aria2'nin lisansı için [resmî deposuna](https://github.com/aria2/aria2) bakabilirsin.
+
+---
+
+<div align="center">
+  <strong>DS Downloader</strong><br />
+  Küçük bir ihtiyaçtan doğan, GPT desteğiyle geliştirilen açık kaynaklı bir proje.<br /><br />
+  <a href="https://github.com/doganersrm/DS-Downloader">GitHub</a> · <a href="https://github.com/doganersrm/DS-Downloader/releases">İndir</a> · <a href="https://github.com/doganersrm/DS-Downloader/issues">Geri bildirim</a>
+</div>

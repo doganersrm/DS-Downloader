@@ -1,0 +1,62 @@
+const HOST='com.ds.downloader';
+const DEFAULTS={auto:true,overlay:true,minMB:0};
+function eligible(s){try {const u=new URL(s);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password;}catch{return false;}}
+async function native(msg){const response=await chrome.runtime.sendNativeMessage(HOST,msg);if(!response?.ok&&!response?.duplicate)throw Error(response?.error||'Masaüstü uygulaması cevap vermedi.');return response;}
+async function notify(text){try{await chrome.notifications.create({type:'basic',iconUrl:'icon.png',title:'DS Downloader',message:String(text).slice(0,250)});}catch{}}
+async function report(text){try{await chrome.storage.local.set({lastCapture:String(text).slice(0,250)});}catch{}}
+const manualInFlight=new Set();
+function urlKey(url){const u=new URL(url);u.hash='';return u.href;}
+async function manual(url){
+ if(!eligible(url))throw Error('HTTP/HTTPS bağlantısı gerekli.');
+ const key=urlKey(url);
+ if(manualInFlight.has(key))return {ok:false,duplicate:true,error:'Bu bağlantı zaten aktarılıyor.'};
+ manualInFlight.add(key);
+ try{
+  const r=await native({op:'add',url});
+  await report(r.duplicate?r.error:'Bağlantı kuyruğa eklendi.');
+  if(r.duplicate)await notify(r.error);
+  return r;
+ }finally{manualInFlight.delete(key);}
+}
+chrome.runtime.onInstalled.addListener(async()=>{await chrome.contextMenus.removeAll();chrome.contextMenus.create({id:'ds-download',title:'DS Downloader ile indir',contexts:['link']});});
+chrome.contextMenus.onClicked.addListener(async(info)=>{if(info.menuItemId==='ds-download')try{await manual(info.linkUrl);}catch(e){await notify(e.message);}});
+chrome.runtime.onMessage.addListener((msg,sender,reply)=>{if(msg?.type==='ping'){native({op:'ping',browser:msg.browser}).then(r=>reply(r)).catch(e=>reply({ok:false,error:e.message}));return true;}if(msg?.type!=='download')return false;manual(msg.url).then(r=>reply(r)).catch(e=>reply({ok:false,error:e.message}));return true;});
+const attempted=new Set();
+async function takeover(item){
+ const cfg=await chrome.storage.local.get(DEFAULTS);
+ const url=item.finalUrl||item.url;
+ const min=Number(cfg.minMB)*1024*1024;
+ if(!cfg.auto){await report('Otomatik yakalama kapalı.');return;}
+ if(item.incognito||!eligible(url)||item.state!=='in_progress')return;
+ if(item.danger!=='safe'){await report('Tarayıcının güvenlik kontrolü bekleniyor veya indirme engellendi.');return;}
+ if(item.paused)return;
+ // Unknown sizes and small files stay in the browser unless threshold is zero.
+ if(min>0&&(!(item.totalBytes>0)||item.totalBytes<min)){await report('Dosya boyutu filtre sınırının altında veya henüz bilinmiyor.');return;}
+ if(item.mime?.includes('text/html')||attempted.has(item.id))return;
+ attempted.add(item.id);if(attempted.size>5000)attempted.delete(attempted.values().next().value);
+ let paused=false,gid=null,cancelled=false;
+ try{
+  await chrome.downloads.pause(item.id);paused=true;
+  const [current]=await chrome.downloads.search({id:item.id});
+  if(!current||current.state!=='in_progress'||!current.paused)throw Error('Tarayıcı indirmesi artık devralınamıyor.');
+  const staged=await native({op:'stage',url:current.finalUrl||url,originalUrl:current.url||item.url||url,size:Math.max(0,current.totalBytes||0),mime:current.mime||'' });
+  if(staged.duplicate){
+   // An existing job is never committed or aborted by a duplicate request.
+   if(staged.safe_to_cancel){await chrome.downloads.cancel(item.id);cancelled=true;}
+   else{await chrome.downloads.resume(item.id);paused=false;}
+   await report(staged.error);await notify(staged.error);return;
+  }
+  gid=staged.gid;
+  const [latest]=await chrome.downloads.search({id:item.id});
+  if(!latest||latest.state!=='in_progress'||!latest.paused)throw Error('Tarayıcı indirmesinin durumu değişti.');
+  await chrome.downloads.cancel(item.id);cancelled=true;
+  try{await native({op:'commit',gid});await report('İndirme DS Downloader tarafından devralındı.');}
+  catch(e){await notify('Dosya DS Downloader kuyruğuna alındı. Gerekirse uygulamada Devam et seçeneğini kullanın.');}
+ }catch(e){
+  if(gid&&!cancelled){try{await native({op:'abort',gid});}catch{}}
+  if(paused&&!cancelled){try{await chrome.downloads.resume(item.id);}catch{}}
+  await report('Devralınamadı: '+e.message);await notify('Tarayıcı indirmesi korundu: '+e.message);
+ }
+}
+chrome.downloads.onCreated.addListener(item=>{takeover(item).catch(e=>notify(e.message));});
+chrome.downloads.onChanged.addListener(async change=>{if(!change.totalBytes&&!change.finalUrl&&!change.danger&&!change.mime&&!change.filename)return;try{const [item]=await chrome.downloads.search({id:change.id});if(item)await takeover(item);}catch(e){await notify(e.message);}});

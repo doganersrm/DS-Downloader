@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "DS Download Capture",
+  "version": "5.6.0",
+  "description": "Dosya bağlantılarını DS Downloader masaüstü uygulamasına aktarır.",
+  "permissions": [
+    "downloads",
+    "nativeMessaging",
+    "contextMenus",
+    "storage",
+    "activeTab",
+    "scripting",
+    "notifications"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "DS Download Capture",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2ALPDH6s6pNQqIplIQ1taf22rJ4Kz7u9pIAUyxTRC7vtZskTB6TdxRBdHfls/rLiAXGbq2zWg8x8TFFrQXxVNUuzAJKahR2sxtOT8Q5nbHg4sD2f1BMBDw6f7S7rZa4x38sm0RatwRsQB2xd3wP5DZYmesOmsCQs0aSDdQtEOuz0cok44s1q14GfLTCIdUarDMCIH0PopdMld9QGKW2j89scbgXU5/6MRAojVf8zZo9SR2n10/wkrL7qmBkuwcJsXEhh0ZT7j4wk2gT2rsrpQoWgoSyp0xwoWMtSE6eFgEwLdj+tizYEH+vf/2wahjitE6gnXRCf1jGA0xfhHEl9fwIDAQAB"
+}

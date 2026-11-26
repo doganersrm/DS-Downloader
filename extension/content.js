@@ -1,0 +1,11 @@
+(()=>{
+ if(globalThis.__dsCaptureInstalled)return;globalThis.__dsCaptureInstalled=true;
+ const ext=/\.(zip|rar|7z|iso|img|exe|msi|msix|apk|pdf|mp4|mkv|webm|mp3|wav|tar|gz|bz2|xz|deb|rpm|dmg|bin|csv|xlsx|docx|pptx)(?:$|[?#])/i;
+ let current=null,enabled=true,timer; const host=document.createElement('div');host.style.cssText='position:fixed;z-index:2147483647;display:none;top:0;left:0';const shadow=host.attachShadow({mode:'closed'});const b=document.createElement('button');b.textContent='⚡ DS ile indir';b.style.cssText='border:0;border-radius:7px;background:#5be4ff;color:#071725;font:600 12px system-ui;padding:7px 10px;cursor:pointer;box-shadow:0 2px 8px #0004';shadow.append(b);document.documentElement.append(host);
+ function hide(){host.style.display='none';current=null;}
+ chrome.storage.local.get({overlay:true}).then(x=>{enabled=x.overlay;});chrome.storage.onChanged.addListener((c,a)=>{if(a==='local'&&c.overlay){enabled=c.overlay.newValue;if(!enabled)hide();}});
+ document.addEventListener('mouseover',e=>{if(!enabled)return;const a=e.target.closest?.('a[href]');if(!a||!/^https?:/.test(a.href)||(!a.hasAttribute('download')&&!ext.test(a.href)))return;clearTimeout(timer);current=a.href;let r=a.getBoundingClientRect();host.style.left=Math.max(4,Math.min(innerWidth-130,r.right-110))+'px';host.style.top=Math.max(4,Math.min(innerHeight-35,r.bottom))+'px';host.style.display='block';},true);
+ document.addEventListener('mouseout',e=>{if(e.target.closest?.('a[href]'))timer=setTimeout(hide,650);},true);host.addEventListener('mouseenter',()=>clearTimeout(timer));host.addEventListener('mouseleave',()=>timer=setTimeout(hide,200));window.addEventListener('scroll',hide,true);
+ for(const type of ['pointerdown','pointerup','mousedown','mouseup','dblclick'])b.addEventListener(type,e=>e.stopImmediatePropagation());
+ b.addEventListener('click',async e=>{e.preventDefault();e.stopImmediatePropagation();if(!e.isTrusted||!current||b.disabled)return;const url=current;b.disabled=true;b.textContent='Aktarılıyor…';try{const r=await chrome.runtime.sendMessage({type:'download',url});b.textContent=r?.duplicate?'Zaten mevcut':r?.ok?'✓ Eklendi':'Aktarılamadı';b.title=r?.error||'';}catch{b.textContent='Aktarılamadı';}setTimeout(()=>{b.disabled=false;b.textContent='⚡ DS ile indir';hide();},1300);});
+})();

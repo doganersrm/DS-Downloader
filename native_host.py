@@ -51,6 +51,8 @@ def main():
             start_app()
             result=submit(msg)
     except Exception as e: result={'ok':False,'error':str(e)}
+    # Every reply carries the app version so the extension can reload itself after an update.
+    if isinstance(result,dict):result.setdefault('version',VERSION)
     write_message(sys.stdout.buffer,result)
 
 if __name__=='__main__': main()

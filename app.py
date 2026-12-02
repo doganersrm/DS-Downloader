@@ -26,6 +26,7 @@ import integration
 from history import History
 from handoff import process_inbox
 from motw import Marker
+import updater
 from version import VERSION, SHORT_VERSION
 from ui_cards import CardList, ProgressBar, StatTile, RoundedPanel, badge, rounded_rect, file_type, duration, fit, mix, STATUS_COLORS
 ROOT = Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve().parent
@@ -376,6 +377,9 @@ class App(tk.Tk):
         try:
             cfg=json.loads((DATA/'settings-v3.json').read_text());self.browser_folder=str(cfg['folder']);self.browser_count=max(1,min(16,int(cfg['count'])))
         except Exception:pass
+        self.auto_update=tk.BooleanVar(master=self,value=True);self.update_release=None;self.update_busy=False;self._update_notified=None
+        try:self.auto_update.set(bool(json.loads((DATA/'settings-v3.json').read_text()).get('auto_update',True)))
+        except Exception:pass
         self.url = tk.StringVar(); self.folder = tk.StringVar(value=self.browser_folder); self.count = tk.IntVar(value=self.browser_count)
         self.status = tk.StringVar(value='İndirme motoru başlatılıyor…'); self.detail = tk.StringVar(value='Bir indirme seçin.')
         self.build(); LOG.info('UI built'); self.frameless(self); self.bind('<Map>',self.on_map); self.folder.trace_add('write',self.sync_settings); self.count.trace_add('write',self.sync_settings); self.protocol('WM_DELETE_WINDOW',self.on_close if SAFE_MODE else self.hide_window)
@@ -388,6 +392,7 @@ class App(tk.Tk):
         try: faulthandler.cancel_dump_traceback_later()
         except Exception: pass
         threading.Thread(target=self.worker,daemon=True,name='download-engine').start()
+        if not SAFE_MODE:self.after(15000,self.scheduled_update_check)
         if not SAFE_MODE and os.name=='nt':
             self.init_tray()
             if '--background' in sys.argv:
@@ -499,7 +504,13 @@ class App(tk.Tk):
         hint.bind('<Button-1>',lambda e:ent.focus_set());self.url.trace_add('write',placeholder);self.after_idle(placeholder)
         RoundedButton(row,icon='paste',text='',command=self.paste).pack(side='left',padx=6)
         self.startbtn=RoundedButton(row,text='İndir',icon='download',style='Accent.TButton',command=self.add,state='disabled');self.startbtn.pack(side='left')
-        stats=tk.Frame(main,bg=BG);stats.pack(fill='x',pady=(0,10))
+        stats=tk.Frame(main,bg=BG);stats.pack(fill='x',pady=(0,10));self._stats_frame=stats
+        self.update_banner=RoundedPanel(main,lambda v:ui_scale(self,v),fill='#11303d',pad=8);ub=self.update_banner.inner
+        tk.Label(ub,text='⬆',bg='#11303d',fg=ACCENT,font=('Segoe UI',11,'bold')).pack(side='left',padx=(2,8))
+        self.update_text=tk.Label(ub,text='',bg='#11303d',fg=FG,font=('Segoe UI',10),anchor='w');self.update_text.pack(side='left',fill='x',expand=True)
+        RoundedButton(ub,icon='close',width=2,command=self.dismiss_update).pack(side='right',padx=(4,0))
+        self.update_btn=RoundedButton(ub,text='Güncelle',icon='download',style='Accent.TButton',command=self.confirm_update);self.update_btn.pack(side='right')
+        self.update_notes_btn=RoundedButton(ub,text='Neler yeni?',command=self.show_update_notes);self.update_notes_btn.pack(side='right',padx=(0,6))
         for i,weight in enumerate((3,3,3,4)):stats.grid_columnconfigure(i,weight=weight,uniform='stats')
         self.stat_speed=StatTile(stats,lambda v:ui_scale(self,v),'Toplam hız',color=ACCENT);self.stat_active=StatTile(stats,lambda v:ui_scale(self,v),'Aktif');self.stat_left=StatTile(stats,lambda v:ui_scale(self,v),'Kalan')
         for i,t in enumerate((self.stat_speed,self.stat_active,self.stat_left)):t.grid(row=0,column=i,sticky='ew',padx=(0,ui_scale(self,8)))
@@ -614,7 +625,7 @@ class App(tk.Tk):
             return 'İndirme motoru zamanında yanıt vermedi. İşlem gerçekleşmiş olabilir. Liste güncellendiğinde durumu kontrol edin.'
         return msg or 'İşlem tamamlanamadı. Günlük dosyasını kontrol edin.'
 
-    def notify(self,title,message,kind='info',parent=None,confirm=None,delete_path=None):
+    def notify(self,title,message,kind='info',parent=None,confirm=None,delete_path=None,confirm_text='İndirmeyi iptal et'):
         # Mini panel errors stay inside the panel, rather than opening a white modal dialog.
         if parent is self.mini and self.mini is not None and confirm is None:
             self._mini_message=message;self._mini_message_until=time.monotonic()+8
@@ -648,7 +659,7 @@ class App(tk.Tk):
                 else:confirm()
             if self.mini is not None:self.mini_interaction()
         if confirm:
-            RoundedButton(row,text='İndirmeyi iptal et',style='Accent.TButton',command=lambda:close(True)).pack(side='right')
+            RoundedButton(row,text=confirm_text,style='Accent.TButton',command=lambda:close(True)).pack(side='right')
             RoundedButton(row,text='Vazgeç',command=close).pack(side='right',padx=(0,7))
         else:RoundedButton(row,text='Tamam',style='Accent.TButton',command=close).pack(side='right')
         w.protocol('WM_DELETE_WINDOW',close);w.bind('<Escape>',lambda e:close())
@@ -690,6 +701,10 @@ class App(tk.Tk):
         for b,t in [('chrome','Chrome'),('edge','Edge')]:RoundedButton(row,text=t+' ile bağlan',command=lambda b=b:self.connect_browser(b,w)).pack(side='left',padx=(0,5))
         tk.Label(body,text='Tarayıcıyı seçin. Uzantılar sayfası açılır, klasör yolu kopyalanır ve adım adım kurulum gösterilir.',font=('Segoe UI',9),fg=MUTED,bg=BG,justify='left',anchor='w',wraplength=ui_scale(self,390)).pack(fill='x',pady=(3,8))
         RoundedButton(body,text='Eklenti klasörünü aç',command=lambda:os.startfile(str(integration.ROOT/'extension')) if os.name=='nt' else None).pack(anchor='w',pady=4)
+        self.label(body,'Güncellemeler',bold=True).pack(anchor='w',pady=(10,0));row=tk.Frame(body,bg=BG);row.pack(fill='x',pady=(4,4))
+        tk.Checkbutton(row,text='Yeni sürümleri otomatik denetle',variable=self.auto_update,bg=BG,fg=FG,activebackground=BG,activeforeground=ACCENT,selectcolor=CARD,highlightthickness=0,bd=0,anchor='w',font=('Segoe UI',10),cursor='hand2').pack(side='left')
+        RoundedButton(row,text='Şimdi denetle',command=lambda:self.check_updates(manual=True)).pack(side='right')
+        tk.Label(body,text=f'Yüklü sürüm: {VERSION}. Güncelleme GitHub sürümlerinden indirilir; ayarların, geçmişin ve yarım kalan indirmelerin korunur.',font=('Segoe UI',9),fg=MUTED,bg=BG,justify='left',anchor='w',wraplength=ui_scale(self,390)).pack(fill='x',pady=(2,10))
         RoundedButton(body,text='Kaydet',style='Accent.TButton',command=lambda:(self.save_settings(),self.close_settings())).pack(side='bottom',anchor='e')
         w.update_idletasks();width=ui_scale(self,440);height=max(ui_scale(self,300),p.winfo_reqheight()+2)
         l,t,r,b=self.work_area();x=self.winfo_rootx()+(self.winfo_width()-width)//2;y=self.winfo_rooty()+(self.winfo_height()-height)//2
@@ -712,7 +727,7 @@ class App(tk.Tk):
         except Exception as e:self.notify('Tarayıcı',self.friendly_error(e),'error',parent=parent or self)
     def save_settings(self):
         try:
-            self.sync_settings();DATA.mkdir(parents=True,exist_ok=True);atomic_json(DATA/'settings-v3.json',{'folder':self.browser_folder,'count':self.browser_count});self.status.set('Ayarlar kaydedildi.')
+            self.sync_settings();DATA.mkdir(parents=True,exist_ok=True);atomic_json(DATA/'settings-v3.json',{'folder':self.browser_folder,'count':self.browser_count,'auto_update':bool(self.auto_update.get())});self.status.set('Ayarlar kaydedildi.')
         except Exception as e: self.status.set(str(e))
     def bulk(self,action,source='main'):
         if not self.ready or self.closing:return
@@ -870,6 +885,70 @@ class App(tk.Tk):
             self.mini.update_idletasks();l,t,r,b=self.work_area();width=ui_scale(self,256);height=min(b-t-20,max(ui_scale(self,282),self.mini.winfo_reqheight()))
             geometry=f'{width}x{height}{max(l,r-width-8):+d}{max(t,b-height-8):+d}'
             if geometry!=self._mini_geometry:self._mini_geometry=geometry;self.mini.geometry(geometry)
+    # ---- updates -------------------------------------------------------------
+    def scheduled_update_check(self):
+        if self.closing:return
+        if self.auto_update.get():self.check_updates()
+        self.after(6*3600*1000,self.scheduled_update_check)
+    def check_updates(self,manual=False):
+        if self.update_busy or self.closing:return
+        if manual:self.status.set('Güncellemeler denetleniyor…')
+        def run():
+            try:rel=updater.check();self.events.put(('update_found',(rel,manual)))
+            except Exception as e:
+                LOG.info('Update check failed: %s',e)
+                if manual:self.events.put(('update_found',(None,str(e) or 'Bağlantı kurulamadı.')))
+        threading.Thread(target=run,daemon=True,name='update-check').start()
+    def update_message(self,rel):
+        return f'DS Downloader {rel.label} hazır'+(' (beta)' if rel.prerelease else '')+f'  ·  yüklü sürüm {SHORT_VERSION}'
+    def on_update_found(self,rel,manual):
+        if rel is None:
+            if manual is True:self.status.set('');self.notify('Güncellemeler',f'En güncel sürümü kullanıyorsun ({VERSION}).')
+            elif manual:self.status.set('');self.notify('Güncellemeler','Güncellemeler denetlenemedi. İnternet bağlantını kontrol edip tekrar dene.\n\n'+str(manual),'error')
+            return
+        self.update_release=rel;self.update_text.configure(text=self.update_message(rel))
+        if not self.update_banner.winfo_ismapped():self.update_banner.pack(fill='x',pady=(0,10),before=self._stats_frame)
+        if manual:self.status.set('');self.show_window();self.show_update_notes()
+        elif self.tray_ready and self._update_notified!=rel.version:
+            self._update_notified=rel.version
+            try:self.tray.notify(f'DS Downloader {rel.label} hazır','Güncellemek için uygulamayı açıp Güncelle’ye bas.')
+            except Exception:pass
+    def dismiss_update(self):
+        if not self.update_busy:self.update_banner.pack_forget()
+    def show_update_notes(self):
+        rel=self.update_release
+        if not rel:return
+        notes=rel.notes or 'Bu sürüm için not yazılmamış.'
+        notes=notes if len(notes)<900 else notes[:900].rsplit('\n',1)[0]+'\n…'
+        self.notify(f'DS Downloader {rel.label}',notes+'\n\nGüncelleme sırasında uygulama kapanır, yeni sürüm kurulur ve kendiliğinden açılır. Yarım kalan indirmeler kaldığı yerden devam eder.',confirm=self.start_update,confirm_text='Şimdi güncelle')
+    def confirm_update(self):
+        if self.update_busy or not self.update_release:return
+        active=sum(d.get('status') in ('active','waiting') for d in self.items.values())
+        msg=('Uygulama kapanacak ve yeni sürüm kurulacak; kurulum birkaç dakika sürebilir.\n\n'
+             +(f'{active} indirme şu an sürüyor. Oturum kaydedilir ve güncellemeden sonra kaldığı yerden devam eder.' if active else 'Ayarların ve geçmişin korunur.'))
+        self.notify(f'DS Downloader {self.update_release.label} kurulsun mu?',msg,'warning' if active else 'info',confirm=self.start_update,confirm_text='Güncelle')
+    def start_update(self):
+        rel=self.update_release
+        if self.update_busy or not rel:return
+        if not updater.can_install():self.notify('Güncelleme','Otomatik kurulum yalnızca Windows üzerinde çalışır.','error');return
+        self.update_busy=True;self.update_btn.configure(state='disabled',text='İndiriliyor…');self.update_text.configure(text='Güncelleme indiriliyor…')
+        if not self.update_banner.winfo_ismapped():self.update_banner.pack(fill='x',pady=(0,10),before=self._stats_frame)
+        def run():
+            try:
+                updater.cleanup()
+                last=[-5]
+                def progress(pct):
+                    if pct-last[0]>=2 or pct>=100:last[0]=pct;self.events.put(('update_progress',pct))
+                zip_path=updater.download(rel,progress=progress);src=updater.extract(zip_path)
+                self.events.put(('update_ready',updater.prepare_install(src,os.getpid())))
+            except Exception as e:
+                LOG.exception('Update failed');self.events.put(('update_failed',str(e) if isinstance(e,updater.UpdateError) else 'Güncelleme indirilemedi. İnternet bağlantını kontrol edip tekrar dene.'))
+        threading.Thread(target=run,daemon=True,name='update-download').start()
+    def install_update(self,script):
+        try:updater.launch(script)
+        except Exception as e:
+            self.update_busy=False;self.update_btn.configure(state='normal',text='Güncelle');self.notify('Güncelleme',str(e),'error');return
+        LOG.info('Update installer started: %s',script);self.update_text.configure(text='Kurulum başlatıldı; uygulama kapanıyor…');self.on_close()
     def open_default_folder(self):
         try:
             p=Path(self.browser_folder);p.mkdir(parents=True,exist_ok=True)
@@ -1061,6 +1140,14 @@ class App(tk.Tk):
                         self.status.set('İşlem tamamlandı.')
                     self.show_detail();self.update_mini()
                 elif event=='duplicate': self.notify('Tekrarlanan indirme',data,'warning')
+                elif event=='update_found':self.on_update_found(*data)
+                elif event=='update_progress':
+                    if self.update_busy:self.update_text.configure(text=f'Güncelleme indiriliyor… %{data:.0f}')
+                elif event=='update_ready':self.install_update(data)
+                elif event=='update_failed':
+                    self.update_busy=False;self.update_btn.configure(state='normal',text='Güncelle')
+                    if self.update_release:self.update_text.configure(text=self.update_message(self.update_release))
+                    self.notify('Güncelleme',data,'error')
                 elif event=='error': self.notify('İndirme',self.friendly_error(data),'error')
                 elif event=='fatal':
                     self.show_window(); self.ready=False; self.startbtn.configure(state='disabled'); self.status.set(data)

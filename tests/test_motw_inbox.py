@@ -44,6 +44,6 @@ class Version(unittest.TestCase):
     def test_manifest_matches(self):
         root=Path(__file__).resolve().parents[1]
         self.assertEqual(json.loads((root/'extension/manifest.json').read_text(encoding='utf-8'))['version'],VERSION)
-        self.assertEqual(SHORT_VERSION,'5.6')
+        self.assertEqual(SHORT_VERSION,VERSION[:-2] if VERSION.endswith('.0') else VERSION)
 
 if __name__=='__main__':unittest.main()

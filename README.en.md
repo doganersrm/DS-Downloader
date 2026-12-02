@@ -68,7 +68,7 @@ In the desktop application settings, choose the Chrome or Edge connection button
 
 Select `%LOCALAPPDATA%\Programs\DSDownloader\extension` in the Windows folder picker, pin **DS Download Capture**, open it and press **Test**. Confirm the connected status (`Bağlı · 5.6.0`), then enable automatic capture and select the minimum file size. Choose All (`Tümü`) to capture eligible files regardless of size.
 
-The extension is not published in the Chrome or Edge extension stores. Initial installation requires user approval. To update, exit the desktop application, run the new `Kurulum.bat`, reload the extension from the extensions page and refresh open tabs.
+The extension is not published in the Chrome or Edge extension stores. Initial installation requires user approval. From version 5.7 on, the app checks GitHub Releases for new versions: when one is available a banner appears in the main window. Click **Güncelle** (Update) and the app downloads the package, verifies its SHA-256 digest, closes, installs the new version and restarts. Settings, history and unfinished downloads are kept, and the browser extension reloads itself. Updating from 5.6 or older requires running the new `Kurulum.bat` once by hand.
 
 ## How it works
 

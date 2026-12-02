@@ -102,7 +102,13 @@ Ana programdaki Ayarlar bölümünden **Chrome ile bağlan** veya **Edge ile ba�
 5. Eklentiyi aç ve **Test** düğmesine bas. `Bağlı · 5.6.0` durumunu kontrol et.
 6. Otomatik yakalamayı etkinleştir. Tüm dosyaları yakalamak için minimum boyutu **Tümü** olarak seç.
 
-Eklenti Chrome Web Store veya Microsoft Edge Add-ons mağazasında yayımlanmadığından ilk kurulum kullanıcı onayı gerektirir. Yeni sürüme geçerken uygulamadan tamamen çık, yeni pakette `Kurulum.bat` dosyasını çalıştır, uzantılar sayfasında **Yenile** seçeneğine bas ve açık web sayfalarını yenile.
+Eklenti Chrome Web Store veya Microsoft Edge Add-ons mağazasında yayımlanmadığından ilk kurulum kullanıcı onayı gerektirir. Bundan sonraki sürümler için ek bir şey yapman gerekmez.
+
+### Güncelleme
+
+5.7 sürümünden itibaren DS Downloader yeni sürümleri kendisi denetler. Yeni sürüm çıktığında ana pencerede bir şerit görünür; **Güncelle** düğmesine basman yeterli. Uygulama paketi GitHub'dan indirir, SHA-256 özetini doğrular, kapanır, yeni sürümü kurar ve kendiliğinden yeniden açılır. Ayarların, geçmişin ve yarım kalan indirmelerin korunur. Tarayıcı eklentisi de kendini otomatik olarak yeniler.
+
+Otomatik denetimi **Ayarlar → Güncellemeler** bölümünden kapatabilir veya **Şimdi denetle** ile elle denetleyebilirsin. 5.6 veya daha eski bir sürümden geçerken bir kereye mahsus yeni paketi indirip `Kurulum.bat` dosyasını çalıştırman gerekir.
 
 ## Kullanım
 

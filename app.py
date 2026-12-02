@@ -27,6 +27,7 @@ from history import History
 from handoff import process_inbox
 from motw import Marker
 from version import VERSION, SHORT_VERSION
+from ui_cards import CardList, ProgressBar, StatTile, RoundedPanel, badge, rounded_rect, file_type, duration, fit, mix, STATUS_COLORS
 ROOT = Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve().parent
 RESOURCE=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
 LOG=logging.getLogger('DSDownloader')
@@ -273,9 +274,15 @@ def enable_dpi_awareness():
         except Exception: pass
 
 def draw_icon(c,name,x,y,color):
+    size=ui_scale(c,16);root=c._root();cache=root.__dict__.setdefault('_icon_cache',{})
+    image=cache.get((name,color,size))
+    if image is None:image=cache[(name,color,size)]=_icon_image(root,name,color,size)
+    c._icon_image=image;c.create_image(x,y,image=image)
+
+def _icon_image(master,name,color,size):
     from PIL import Image,ImageDraw,ImageTk
     import math
-    size=ui_scale(c,16); k=4; n=size*k; im=Image.new('RGBA',(n,n)); d=ImageDraw.Draw(im)
+    k=4; n=size*k; im=Image.new('RGBA',(n,n)); d=ImageDraw.Draw(im)
     # Coordinates are normalized to a 24-unit grid, with generous padding.
     def xy(p): return tuple(round(v*(n-1)/24) for v in p)
     def line(*pts):
@@ -301,8 +308,7 @@ def draw_icon(c,name,x,y,color):
     elif name=='stop':line((6,6),(18,6),(18,18),(6,18),(6,6))
     elif name=='check':line((5,12),(10,17),(19,7))
     elif name=='paste':line((8,5),(5,5),(5,21),(19,21),(19,5),(16,5));line((8,3),(16,3),(16,8),(8,8),(8,3))
-    image=ImageTk.PhotoImage(im.resize((size,size),Image.Resampling.LANCZOS),master=c)
-    c._icon_image=image;c.create_image(x,y,image=image)
+    return ImageTk.PhotoImage(im.resize((size,size),Image.Resampling.LANCZOS),master=master)
 
 class RoundedButton(tk.Canvas):
     def __init__(self,parent,text='',command=None,width=None,style='',state='normal',icon=None,**kw):
@@ -360,7 +366,7 @@ class App(tk.Tk):
         super().__init__()
         LOG.info('Tk initialized; safe mode=%s',SAFE_MODE)
         self._dpi_scale=max(1.0,min(2.0,self.winfo_fpixels('1i')/96)) if os.name=='nt' else 1.0
-        self.title('DS Downloader'); self.geometry(f'{ui_scale(self,790)}x{ui_scale(self,410)}'); self.minsize(ui_scale(self,730),ui_scale(self,330)); self.samples=deque(maxlen=45); self.drag_origin=None; self.mini=None; self.hidden=False; self.mini_rows=None
+        self.title('DS Downloader'); self.geometry(f'{ui_scale(self,820)}x{ui_scale(self,540)}'); self.minsize(ui_scale(self,740),ui_scale(self,440)); self.samples=deque(maxlen=45); self.drag_origin=None; self.mini=None; self.hidden=False; self.mini_rows=None
         self.tray=None;self.tray_ready=False;self._click_timer=None;self._last_click=0;self._mini_timer=None;self._mini_anim=None;self._context=None;self._mini_auto=False;self._mini_focus_timer=None;self._mini_focus_seen=False;self._recent_browser=[];self.filter='all';self.last_completed=None
         try:self.iconbitmap(str(RESOURCE/'assets/lightning.ico'))
         except tk.TclError:pass
@@ -428,13 +434,20 @@ class App(tk.Tk):
                 x,y=self.drag_origin;window.geometry(f'{e.x_root-x:+d}{e.y_root-y:+d}')
         widget.bind('<ButtonPress-1>',down);widget.bind('<B1-Motion>',move)
     def graph(self,canvas):
-        canvas.delete('all');w=max(2,canvas.winfo_width());h=max(2,canvas.winfo_height());data=list(self.samples)
-        for y in (h*.3,h*.65):canvas.create_line(0,y,w,y,fill=LINE)
+        canvas.delete('all');W=max(2,canvas.winfo_width());H=max(2,canvas.winfo_height());data=list(self.samples)
+        if getattr(canvas,'_tile',False):
+            # Rounded tile; graph drawn inside an inset area so corners stay clean.
+            rounded_rect(canvas,0,0,W,H,ui_scale(self,9),fill=CARD,outline='');pad=ui_scale(self,6)
+            canvas.create_text(ui_scale(self,11),ui_scale(self,12),text='Son 45 sn',anchor='w',fill=MUTED,font=('Segoe UI',8))
+            canvas.create_text(W-ui_scale(self,11),ui_scale(self,12),text='zirve '+human(max(data or [0]))+'/s',anchor='e',fill=MUTED,font=('Segoe UI',8))
+            ox,oy=pad,ui_scale(self,20);w,h=W-2*pad,H-oy-pad//2
+        else:ox,oy,w,h=0,0,W,H
+        for y in (h*.3,h*.65):canvas.create_line(ox,oy+y,ox+w,oy+y,fill=LINE)
         if not data:data=[0]
         if len(data)==1:data=[data[0],data[0]]
         peak=max(1,max(data));points=[]
-        for i,v in enumerate(data):points.extend((i*(w-4)/(len(data)-1)+2,h-5-(h-10)*v/peak))
-        canvas.create_polygon(2,h,*points,w-2,h,fill='#17394b',outline='',smooth=False)
+        for i,v in enumerate(data):points.extend((ox+i*(w-4)/(len(data)-1)+2,oy+h-5-(h-10)*v/peak))
+        canvas.create_polygon(ox+2,oy+h,*points,ox+w-2,oy+h,fill='#17394b',outline='',smooth=False)
         canvas.create_line(*points,fill=ACCENT,width=2,smooth=True,splinesteps=14)
     def rounded_styles(self,style):
         from PIL import Image,ImageDraw,ImageTk
@@ -469,40 +482,87 @@ class App(tk.Tk):
             from PIL import Image,ImageTk
             self.logo=ImageTk.PhotoImage(Image.open(RESOURCE/'assets/lightning.png').resize((ui_scale(self,24),ui_scale(self,24))))
             tk.Label(top,image=self.logo,bg=BG).pack(side='left',padx=(0,6));self.iconphoto(True,self.logo)
+            self.logo_small=ImageTk.PhotoImage(Image.open(RESOURCE/'assets/lightning.png').resize((ui_scale(self,18),ui_scale(self,18))))
         except Exception: self.label(top,'⚡',size=18,color=ACCENT).pack(side='left')
         title=self.label(top,'DS Downloader',size=14,bold=True);title.pack(side='left');self.drag(top,self);self.drag(title,self)
         RoundedButton(top,icon='close',width=3,command=self.hide_window).pack(side='right',padx=(4,0))
         RoundedButton(top,icon='hide',width=3,command=self.minimize_window).pack(side='right')
         RoundedButton(top,icon='settings',width=3,command=self.preferences).pack(side='right')
         self.label(top,'v'+SHORT_VERSION,size=9,color=MUTED).pack(side='right',padx=10)
-        row=tk.Frame(main,bg=BG);row.pack(fill='x',pady=(0,8))
-        ent=ttk.Entry(row,textvariable=self.url);ent.pack(side='left',fill='x',expand=True);ent.bind('<Return>',lambda _:self.add())
-        RoundedButton(row,icon='paste',text='',command=self.paste).pack(side='left',padx=5)
+        row=tk.Frame(main,bg=BG);row.pack(fill='x',pady=(0,10))
+        ent=ttk.Entry(row,textvariable=self.url);ent.pack(side='left',fill='x',expand=True,ipady=ui_scale(self,1));ent.bind('<Return>',lambda _:self.add())
+        # Placeholder: a label over the empty entry; clicking it focuses the entry.
+        hint=tk.Label(row,text='Bağlantıyı yapıştır veya yaz (http/https)…',bg=CARD,fg='#5f7590',font=('Segoe UI',10),anchor='w',cursor='xterm')
+        def placeholder(*_):
+            if self.url.get():hint.place_forget()
+            else:hint.place(in_=ent,x=ui_scale(self,10),rely=.5,anchor='w')
+        hint.bind('<Button-1>',lambda e:ent.focus_set());self.url.trace_add('write',placeholder);self.after_idle(placeholder)
+        RoundedButton(row,icon='paste',text='',command=self.paste).pack(side='left',padx=6)
         self.startbtn=RoundedButton(row,text='İndir',icon='download',style='Accent.TButton',command=self.add,state='disabled');self.startbtn.pack(side='left')
-        row=tk.Frame(main,bg=BG);row.pack(fill='x',pady=(0,7));self.filter_buttons={}
-        for k,t in [('all','Tümü'),('active','Aktif'),('complete','Bitenler')]:
-            btn=tk.Button(row,text=t,bg=BG,fg=MUTED,activebackground=CARD,activeforeground=FG,bd=0,highlightthickness=0,padx=10,pady=4,command=lambda k=k:self.navigate(k));btn.pack(side='left');self.filter_buttons[k]=btn;btn.configure(cursor='hand2');btn.bind('<Enter>',lambda e:e.widget.configure(bg='#21334a'));btn.bind('<Leave>',lambda e,k=k:e.widget.configure(bg=CARD if self.filter==k else BG))
+        stats=tk.Frame(main,bg=BG);stats.pack(fill='x',pady=(0,10))
+        for i,weight in enumerate((3,3,3,4)):stats.grid_columnconfigure(i,weight=weight,uniform='stats')
+        self.stat_speed=StatTile(stats,lambda v:ui_scale(self,v),'Toplam hız',color=ACCENT);self.stat_active=StatTile(stats,lambda v:ui_scale(self,v),'Aktif');self.stat_left=StatTile(stats,lambda v:ui_scale(self,v),'Kalan')
+        for i,t in enumerate((self.stat_speed,self.stat_active,self.stat_left)):t.grid(row=0,column=i,sticky='ew',padx=(0,ui_scale(self,8)))
+        self.speed_graph=tk.Canvas(stats,height=ui_scale(self,50),bg=BG,highlightthickness=0);self.speed_graph._tile=True;self.speed_graph.grid(row=0,column=3,sticky='ew');self.speed_graph.bind('<Configure>',lambda _:self.graph(self.speed_graph))
+        row=tk.Frame(main,bg=BG);row.pack(fill='x',pady=(0,8));self.filter_buttons={};self.filter_names={'all':'Tümü','active':'Aktif','complete':'Bitenler'}
+        for k,t in self.filter_names.items():
+            btn=tk.Button(row,text=t,bg=BG,fg=MUTED,activebackground=CARD,activeforeground=FG,bd=0,highlightthickness=0,padx=11,pady=4,font=('Segoe UI',10),command=lambda k=k:self.navigate(k));btn.pack(side='left',padx=(0,2));self.filter_buttons[k]=btn;btn.configure(cursor='hand2');btn.bind('<Enter>',lambda e:e.widget.configure(bg='#21334a'));btn.bind('<Leave>',lambda e,k=k:e.widget.configure(bg=CARD if self.filter==k else BG))
         self.search=tk.StringVar();self.filter_buttons['all'].configure(bg=CARD,fg=ACCENT)
-        self.speed_label=self.label(row,'0 B/s',size=10,bold=True,color=ACCENT);self.speed_label.pack(side='right',padx=(7,0));self.speed_graph=tk.Canvas(row,width=ui_scale(self,118),height=ui_scale(self,27),bg=BG,highlightthickness=0);self.speed_graph.pack(side='right');self.speed_graph.bind('<Configure>',lambda _:self.graph(self.speed_graph))
-        bottom=tk.Frame(main,bg=BG);bottom.pack(side='bottom',fill='x',pady=(7,0))
+        # Kept for compatibility with code that updates a speed label.
+        self.speed_label=self.label(row,'',size=9,color=MUTED);self.speed_label.pack(side='right')
+        bottom=tk.Frame(main,bg=BG);bottom.pack(side='bottom',fill='x',pady=(8,0))
         self.toggle_btn=RoundedButton(bottom,text='Duraklat',icon='pause',command=self.toggle_selected);self.toggle_btn.pack(side='left')
         self.cancel_btn=RoundedButton(bottom,text='İptal',icon='stop',command=lambda:self.selected_action('cancel'),state='disabled');self.cancel_btn.pack(side='left',padx=4)
         RoundedButton(bottom,text='Klasör',icon='folder',command=self.open_default_folder).pack(side='left',padx=(0,4))
         tk.Label(bottom,textvariable=self.status,bg=BG,fg=MUTED,anchor='e',font=('Segoe UI',9)).pack(side='right',fill='x',expand=True)
-        detail=tk.Frame(main,bg=BG);detail.pack(side='bottom',fill='x',pady=(7,0));self.progress=ttk.Progressbar(detail,maximum=100);self.progress.pack(fill='x');self.blocks=tk.Canvas(detail,height=9,highlightthickness=0,bg=BG);self.blocks.pack(fill='x',pady=(3,0));self.blocks.bind('<Configure>',lambda _:self.show_detail())
-        table=tk.Frame(main,bg=CARD,highlightbackground=LINE,highlightthickness=0);table.pack(fill='both',expand=True)
-        cols=('name','status','progress','size','speed','eta','conn');self.tree=ttk.Treeview(table,columns=cols,displaycolumns=('name','status','progress','size','speed','eta','conn'),show='headings',selectmode='browse',height=5)
-        for c,t,w in zip(cols,['Dosya','Durum','%','Boyut','Hız','Kalan','Bağ.'],[205,100,54,120,85,77,48]):self.tree.heading(c,text=t);self.tree.column(c,width=ui_scale(self,w),minwidth=ui_scale(self,38),stretch=c=='name',anchor='w' if c in ('name','status') else 'center')
-        for state,color in [('active',ACCENT),('complete','#65dca1'),('paused','#f4cb7a'),('error','#ff8791'),('removed',MUTED)]: self.tree.tag_configure(state,foreground=color)
-        sb=ttk.Scrollbar(table,orient='vertical',command=self.tree.yview);self.tree.configure(yscrollcommand=sb.set);sb.pack(side='right',fill='y');self.tree.pack(fill='both',expand=True)
+        detail=tk.Frame(main,bg=BG);detail.pack(side='bottom',fill='x',pady=(6,0))
+        self.blocks_label=tk.Label(detail,text='',bg=BG,fg=MUTED,font=('Segoe UI',8),anchor='w');self.blocks_label.pack(side='left')
+        self.blocks=tk.Canvas(detail,height=ui_scale(self,8),highlightthickness=0,bg=BG);self.blocks.pack(side='left',fill='x',expand=True,padx=(8,0));self.blocks.bind('<Configure>',lambda _:self.show_detail())
+        self.tree=CardList(main,lambda v:ui_scale(self,v),draw_icon,self.card_action,self.describe);self.tree.pack(fill='both',expand=True)
         self.tree.bind('<<TreeviewSelect>>',lambda _:self.show_detail());self.tree.bind('<Button-3>',self.right_click)
         ent.focus_set()
 
     def label(self,parent,text,size=10,bold=False,color=FG,bg=BG): return tk.Label(parent,text=text,font=('Segoe UI',size,'bold' if bold else 'normal'),fg=color,bg=bg,anchor='w')
     def navigate(self,key):
         self.filter=key
-        for k,b in self.filter_buttons.items():b.configure(bg=CARD if k==key else BG,fg=ACCENT if k==key else MUTED)
-        self.refresh(self.items,record=False)
+        self.style_filters();self.refresh(self.items,record=False)
+    def style_filters(self):
+        counts={'all':len(self.items),'active':sum(d.get('status')=='active' for d in self.items.values()),'complete':sum(d.get('status')=='complete' for d in self.items.values())}
+        for k,b in self.filter_buttons.items():
+            text=self.filter_names[k]+(f'  {counts[k]}' if counts[k] else '')
+            b.configure(text=text,bg=CARD if k==self.filter else BG,fg=ACCENT if k==self.filter else MUTED)
+    def describe(self,d):
+        """Text for one card: name, status label, percent and a meta line."""
+        total=int(d.get('totalLength',0));done=int(d.get('completedLength',0));speed=int(d.get('downloadSpeed',0));st=d.get('status','')
+        pct=100*done/total if total else (100 if st=='complete' else 0)
+        if d['gid'] in self.pending_actions:meta=ACTION_LABELS[self.pending_actions[d['gid']][0]]
+        elif st=='active':
+            parts=[f'{human(done)} / {human(total) if total else "?"}',f'%{pct:.0f}',human(speed)+'/s']
+            if total and speed:parts.append(duration((total-done)/speed)+' kaldı')
+            conn=int(d.get('connections',0) or 0)
+            if conn:parts.append(f'{conn} bağlantı')
+            meta='  ·  '.join(parts)
+        elif st=='complete':meta=human(total or done)+'  ·  '+self.folder_hint(d)
+        elif st=='error':meta=d.get('errorMessage') or 'İndirme başarısız oldu.'
+        elif st=='waiting':meta=f'Sırada  ·  {human(total)}' if total else 'Sırada, başlaması bekleniyor'
+        else:meta=f'{human(done)} / {human(total) if total else "?"}  ·  %{pct:.0f}'
+        return {'name':filename(d),'status':STATUS.get(st,st),'pct':pct,'meta':meta}
+    def folder_hint(self,d):
+        files=d.get('files') or [];raw=files[0].get('path','') if files else ''
+        return str(Path(raw).parent) if raw else ''
+    def card_action(self,gid,action):
+        if action=='cancel':self.confirm_cancel(gid)
+        elif action=='folder':self.open_item_folder(gid)
+        else:self.request_action(action,gid)
+    def open_item_folder(self,gid):
+        d=self.items.get(gid,{});files=d.get('files') or [];raw=files[0].get('path','') if files else ''
+        p=Path(raw) if raw else None
+        try:
+            if p and p.is_file() and os.name=='nt':subprocess.Popen(['explorer','/select,',str(p)]);return
+            folder=p.parent if p and p.parent.is_dir() else Path(self.browser_folder)
+            if os.name=='nt':os.startfile(str(folder))
+            else:subprocess.Popen(['xdg-open',str(folder)])
+        except Exception as e:self.status.set(str(e))
     def toggle_selected(self):
         sel=self.tree.selection()
         if sel:self.selected_action('resume' if self.items.get(sel[0],{}).get('status')=='paused' else 'pause')
@@ -730,13 +790,15 @@ class App(tk.Tk):
         self._mini_auto=auto;w.bind('<Escape>',lambda _:self.close_mini())
         p=tk.Frame(w,bg=BG);p.pack(fill='both',expand=True,padx=1,pady=1)
         body=tk.Frame(p,bg=BG);body.pack(fill='both',expand=True,padx=10,pady=9)
-        head=tk.Frame(body,bg=BG);head.pack(fill='x');self.label(head,'DS  /  LIVE',size=10,bold=True,color=ACCENT).pack(side='left')
+        head=tk.Frame(body,bg=BG);head.pack(fill='x')
+        if getattr(self,'logo_small',None):tk.Label(head,image=self.logo_small,bg=BG).pack(side='left',padx=(0,6))
+        self.label(head,'DS Downloader',size=10,bold=True).pack(side='left')
         self._mini_buttons={}
         for icon,fn in [('power',self.on_close),('play',lambda:self.bulk('resume','mini')),('pause',lambda:self.bulk('pause','mini'))]:
             btn=RoundedButton(head,icon=icon,command=fn,width=2);btn.pack(side='right',padx=1);self._mini_buttons[icon]=btn
-        self.mini_speed=self.label(body,'0 B/s',size=19,bold=True,color=ACCENT);self.mini_speed.pack(anchor='w',pady=(5,0));self.mini_count=self.label(body,'',size=9,color=MUTED);self.mini_count.pack(anchor='w')
-        self.mini_graph=tk.Canvas(body,height=ui_scale(self,40),bg=BG,highlightthickness=0);self.mini_graph.pack(fill='x',pady=(3,5));self.mini_graph.bind('<Configure>',lambda _:self.graph(self.mini_graph))
-        row=tk.Frame(body,bg=BG);row.pack(fill='x',side='bottom',pady=(5,0));RoundedButton(row,text='İndirmeler',icon='window',command=self.show_window).pack(side='left');RoundedButton(row,icon='folder',command=self.open_default_folder).pack(side='right')
+        self.mini_speed=self.label(body,'0 B/s',size=20,bold=True,color=ACCENT);self.mini_speed.pack(anchor='w',pady=(8,0));self.mini_count=self.label(body,'',size=9,color=MUTED);self.mini_count.pack(anchor='w')
+        self.mini_graph=tk.Canvas(body,height=ui_scale(self,58),bg=BG,highlightthickness=0);self.mini_graph._tile=True;self.mini_graph.pack(fill='x',pady=(8,8));self.mini_graph.bind('<Configure>',lambda _:self.graph(self.mini_graph))
+        row=tk.Frame(body,bg=BG);row.pack(fill='x',side='bottom',pady=(8,0));RoundedButton(row,text='İndirmeler',icon='window',command=self.show_window).pack(side='left');RoundedButton(row,icon='folder',command=self.open_default_folder).pack(side='right')
         self.mini_notice=tk.Label(body,text='',fg=ACCENT,bg=BG,font=('Segoe UI',9),justify='left',wraplength=ui_scale(self,220),anchor='w');self.mini_rows=tk.Frame(body,bg=BG);self.mini_rows.pack(fill='both',expand=True)
         self.update_mini();w.update_idletasks();l,t,r,b=self.work_area();width=ui_scale(self,256);height=max(ui_scale(self,282),body.winfo_reqheight()+20);height=min(height,b-t-20)
         self._mini_geometry=f'{width}x{height}{max(l,r-width-8):+d}{max(t,b-height-8):+d}';w.geometry(self._mini_geometry);w.deiconify();w.lift()
@@ -778,15 +840,29 @@ class App(tk.Tk):
         if getattr(self,'_mini_key',None)!=key:
             self._mini_key=key;self._mini_widgets={}
             for child in self.mini_rows.winfo_children():child.destroy()
-            if not active:self.label(self.mini_rows,'Aktif indirme yok.',color=MUTED).pack(anchor='w',pady=8)
+            if not active:
+                empty=RoundedPanel(self.mini_rows,lambda v:ui_scale(self,v),pad=12);empty.pack(fill='x')
+                tk.Label(empty.inner,text='Aktif indirme yok',bg=CARD,fg=FG,font=('Segoe UI',10,'bold')).pack(anchor='w')
+                tk.Label(empty.inner,text='Tarayıcıdan indirdiğin dosyalar burada görünür.',bg=CARD,fg=MUTED,font=('Segoe UI',9),wraplength=ui_scale(self,200),justify='left').pack(anchor='w')
+            from tkinter.font import Font
+            name_font=Font(family='Segoe UI',size=10,weight='bold')
             for d in active[:2]:
-                row=tk.Frame(self.mini_rows,bg=BG);row.pack(fill='x',pady=(2,0));name=filename(d);st=d['status'];cancel=RoundedButton(row,icon='stop',width=2,command=lambda gid=d['gid']:self.confirm_cancel(gid,'mini'),state='normal' if st in ACTION_STATES['cancel'] else 'disabled');cancel.pack(side='right');btn=RoundedButton(row,icon='check' if st=='complete' else 'stop' if st in ('error','removed') else 'play' if st=='paused' else 'pause',width=2,state='disabled' if st not in ('active','paused','waiting') else 'normal',command=lambda gid=d['gid'],a='resume' if st=='paused' else 'pause':self.request_action(a,gid,'mini'));btn.pack(side='right');self.label(row,name[:15]+('…' if len(name)>15 else ''),size=10,bold=True).pack(side='left',fill='x',expand=True)
-                bar=ttk.Progressbar(self.mini_rows,maximum=100);bar.pack(fill='x',pady=(1,1))
-                lbl=self.label(self.mini_rows,'',size=9,color=MUTED);lbl.pack(anchor='w');self._mini_widgets[d['gid']]=(bar,lbl,btn,cancel)
+                card=RoundedPanel(self.mini_rows,lambda v:ui_scale(self,v));card.pack(fill='x',pady=(0,6));inner=card.inner
+                row=tk.Frame(inner,bg=CARD);row.pack(fill='x');name=filename(d);st=d['status']
+                badge(row,lambda v:ui_scale(self,v),name).pack(side='left',padx=(0,7))
+                cancel=RoundedButton(row,icon='stop',width=2,command=lambda gid=d['gid']:self.confirm_cancel(gid,'mini'),state='normal' if st in ACTION_STATES['cancel'] else 'disabled');cancel.pack(side='right')
+                btn=RoundedButton(row,icon='check' if st=='complete' else 'stop' if st in ('error','removed') else 'play' if st=='paused' else 'pause',width=2,state='disabled' if st not in ('active','paused','waiting') else 'normal',command=lambda gid=d['gid'],a='resume' if st=='paused' else 'pause':self.request_action(a,gid,'mini'));btn.pack(side='right')
+                tk.Label(row,text=fit(name_font,name,ui_scale(self,118)),bg=CARD,fg=FG,font=name_font,anchor='w').pack(side='left',fill='x',expand=True)
+                bar=ProgressBar(inner,height=ui_scale(self,4));bar.pack(fill='x',pady=(7,4))
+                lbl=tk.Label(inner,text='',bg=CARD,fg=MUTED,font=('Segoe UI',9),anchor='w');lbl.pack(anchor='w');self._mini_widgets[d['gid']]=(bar,lbl,btn,cancel)
             if len(active)>2:self.label(self.mini_rows,f'+{len(active)-2} diğer indirme',size=9,color=MUTED).pack(anchor='w')
+            # Size rounded cards now so the panel height below is correct.
+            self.mini_rows.update_idletasks()
+            for child in self.mini_rows.winfo_children():
+                if isinstance(child,RoundedPanel):child._fit()
         for d in active[:2]:
             bar,lbl,btn,cancel=self._mini_widgets[d['gid']];cancel.configure(state='normal' if self.ready and d['gid'] not in self.pending_actions and d['status'] in ACTION_STATES['cancel'] else 'disabled');btn.configure(state='normal' if self.ready and d['gid'] not in self.pending_actions and d['status'] in ('active','waiting','paused') else 'disabled');total=int(d.get('totalLength',0));done=int(d.get('completedLength',0));sp=int(d.get('downloadSpeed',0));pct=100*done/total if total else 0
-            bar['value']=pct;lbl.configure(text=f'%{pct:.0f}  ·  {human(sp)}/s  ·  {eta((total-done)/sp if total and sp else None)}' if d['status']=='active' else f'%{pct:.0f}  ·  {STATUS.get(d["status"],d["status"])}')
+            bar['value']=pct;bar.set_color(STATUS_COLORS.get(d['status'],ACCENT));left=duration((total-done)/sp) if total and sp else '';lbl.configure(text=f'%{pct:.0f}  ·  {human(sp)}/s'+(f'  ·  {left}' if left else '') if d['status']=='active' else f'%{pct:.0f}  ·  {STATUS.get(d["status"],d["status"])}')
             if d['gid'] in self.pending_actions:lbl.configure(text=ACTION_LABELS[self.pending_actions[d['gid']][0]],fg=ACCENT)
             else:lbl.configure(fg=MUTED)
         # Keep the bottom anchored when an inline notice or a new row changes height.
@@ -998,17 +1074,15 @@ class App(tk.Tk):
         self.items=items
         q=self.search.get().strip().casefold();mode=self.filter
         visible={gid:d for gid,d in items.items() if (mode in ('all','browser','settings') or (mode=='history' and d['status'] in ('complete','error','removed')) or d['status']==mode) and (not q or q in filename(d).casefold())}
-        for gid in self.tree.get_children():
-            if gid not in visible: self.tree.delete(gid)
-        for gid,d in visible.items():
-            total=int(d.get('totalLength',0)); done=int(d.get('completedLength',0)); speed=int(d.get('downloadSpeed',0)); pct=100*done/total if total else (100 if d['status']=='complete' else 0)
-            values=(filename(d),STATUS.get(d['status'],d['status']),f'%{pct:.0f}',human(total) if d['status']=='complete' else human(done)+' / '+(human(total) if total else '?'),human(speed)+'/s',eta((total-done)/speed if total and speed else None),d.get('connections','0'))
-            if self.tree.exists(gid): self.tree.item(gid,values=values,tags=(d['status'],))
-            else: self.tree.insert('','end',iid=gid,values=values,tags=(d['status'],))
+        self.tree.set_rows(list(visible.values()),self.pending_actions,self.ready)
         active=sum(d['status']=='active' for d in items.values()); speed=sum(int(d.get('downloadSpeed',0)) for d in items.values())
         if record:self.samples.append(speed)
-        self.graph(self.speed_graph)
-        self.status.set(f'{active} aktif  ·  {len(items)} kayıt');self.speed_label.configure(text=human(speed)+'/s');self.update_mini()
+        self.graph(self.speed_graph);self.style_filters()
+        waiting=sum(d['status']=='waiting' for d in items.values());paused=sum(d['status']=='paused' for d in items.values())
+        left=sum(max(0,int(d.get('totalLength',0))-int(d.get('completedLength',0))) for d in items.values() if d['status'] in ('active','waiting','paused'))
+        self.stat_speed.set(human(speed)+'/s');self.stat_active.set(str(active),', '.join(x for x in (f'{waiting} sırada' if waiting else '',f'{paused} duraklatıldı' if paused else '') if x))
+        self.stat_left.set(human(left) if left else '—',duration(left/speed) if left and speed else '')
+        self.status.set(f'{active} aktif  ·  {len(items)} kayıt');self.update_mini()
         done={gid for gid,d in items.items() if d['status']=='complete'}
         if self.last_completed is not None and self.tray_ready:
             for gid in done-self.last_completed:
@@ -1020,23 +1094,25 @@ class App(tk.Tk):
 
     def show_detail(self):
         sel=self.tree.selection(); d=self.items.get(sel[0]) if sel else None
+        self.tree.pending=self.pending_actions;self.tree.ready=self.ready;self.tree.redraw()
         self.blocks.delete('all');pending=bool(d and d['gid'] in self.pending_actions);self.cancel_btn.configure(state='normal' if self.ready and d and not pending and d['status'] in ACTION_STATES['cancel'] else 'disabled');self.toggle_btn.configure(text='Devam et' if d and d['status']=='paused' else 'Duraklat',icon='play' if d and d['status']=='paused' else 'pause',state='normal' if self.ready and d and not pending and d['status'] in ('active','waiting','paused') else 'disabled')
         if pending:self.toggle_btn.configure(text=ACTION_LABELS[self.pending_actions[d['gid']][0]])
-        if not d: self.detail.set('Bir indirme seçin.'); self.progress['value']=0; return
+        self.blocks_label.configure(text='')
+        if not d: self.detail.set('Bir indirme seçin.'); return
         total=int(d.get('totalLength',0)); done=int(d.get('completedLength',0)); pct=100*done/total if total else (100 if d['status']=='complete' else 0)
-        self.progress['value']=pct
         self.detail.set(f'{filename(d)}  |  %{pct:.2f}  |  {STATUS.get(d["status"],d["status"])}' + ('  |  '+d.get('errorMessage','') if d['status']=='error' else ''))
         # Each cell summarizes a range of actual aria2 pieces, not a TCP connection.
         pieces=int(d.get('numPieces',0)); raw=d.get('bitfield','')
-        if not pieces or not raw: return
+        if not pieces or not raw or d['status']=='complete': return
         try: bits=bytes.fromhex(raw)
         except ValueError: return
-        cells=min(48,pieces); width=max(1,self.blocks.winfo_width()); stride=width/cells
+        self.blocks_label.configure(text=f'Parçalar · {pieces}')
+        cells=min(64,pieces); width=max(1,self.blocks.winfo_width()); stride=width/cells
         for i in range(cells):
             a=i*pieces//cells; b=(i+1)*pieces//cells
             completed=sum(bool(bits[j//8] & (128>>(j%8))) for j in range(a,b) if j//8<len(bits)); ratio=completed/max(1,b-a)
-            x=i*stride; self.blocks.create_rectangle(x,2,x+stride-2,8,fill=LINE,outline='')
-            if ratio: self.blocks.create_rectangle(x,2,x+(stride-2)*ratio,8,fill=ACCENT,outline='')
+            x=i*stride; h=self.blocks.winfo_height(); self.blocks.create_rectangle(x,1,x+stride-2,h-1,fill=LINE,outline='')
+            if ratio: self.blocks.create_rectangle(x,1,x+(stride-2)*ratio,h-1,fill=STATUS_COLORS.get(d['status'],ACCENT),outline='')
 
     def finish(self):
         if self.tray:

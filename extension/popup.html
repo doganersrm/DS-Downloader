@@ -1,3 +1,84 @@
-<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>DS Downloader</title><style>
-:root{color-scheme:dark;--bg:#0d1523;--panel:#152236;--line:#26364d;--text:#edf4fc;--muted:#96a9bf;--accent:#5be4ff}*{box-sizing:border-box}body{width:286px;margin:0;padding:12px;background:var(--bg);color:var(--text);font:12px 'Segoe UI',system-ui,sans-serif}header{display:flex;align-items:center;gap:8px;margin-bottom:8px}header img{width:29px;height:29px}h1{font-size:15px;margin:0;font-weight:650}header small{color:var(--muted);font-size:10px}button,input,select{font:inherit}button{border:0;border-radius:7px;background:var(--panel);color:var(--text);padding:7px 9px;cursor:pointer}button:hover{background:#244257}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent)}.primary{background:var(--accent);color:#071725;font-weight:700}.primary:hover{background:#a1efff}.connection-row{display:flex;align-items:center;gap:5px;margin:3px 0 9px}#connection{font-size:10px;color:#ffb2a5;flex:1;overflow-wrap:anywhere}#connection[data-ok=true]{color:#65dca1}#test{padding:4px 7px;font-size:10px}.urlrow{display:flex;gap:5px;margin-bottom:9px}input[type=url]{min-width:0;flex:1;background:#101c2c;border:1px solid var(--line);border-radius:7px;padding:7px;color:var(--text)}section{border-top:1px solid var(--line);padding:8px 0 5px}label{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:4px 0}input[type=checkbox]{appearance:none;width:28px;height:15px;border-radius:12px;background:#31425a;position:relative;margin:0;cursor:pointer;flex-shrink:0}input[type=checkbox]:after{content:'';position:absolute;top:3px;left:3px;width:9px;height:9px;border-radius:50%;background:#e8f3ff}input[type=checkbox]:checked{background:#168da1}input[type=checkbox]:checked:after{left:16px}select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 5px;color:var(--text)}#last,#status{display:block;font-size:10px;color:var(--muted);overflow-wrap:anywhere;line-height:1.35}#last{margin:5px 0}#scan{width:100%;text-align:left;display:flex;align-items:center;gap:7px}svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}#list{max-height:160px;overflow:auto;scrollbar-width:thin;scrollbar-color:#35566b transparent}.item{display:flex;align-items:center;gap:5px;margin-top:5px}.item span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.item button{padding:4px 7px}#status:not(:empty){margin-top:5px}
-</style></head><body><header><img src="icon48.png" alt=""><div><h1>DS Downloader</h1><small>Capture · 5.6</small></div></header><div class="connection-row"><div id="connection" role="status">Bağlanıyor…</div><button id="test" title="Bağlantıyı test et">Test</button></div><div class="urlrow"><input type="url" id="url" placeholder="İndirme bağlantısı"><button id="send" class="primary">İndir</button></div><section><label>Otomatik yakalama<input id="auto" type="checkbox"></label><label>Bağlantıda düğme<input id="overlay" type="checkbox"></label><label>Minimum boyut<select id="minMB"><option value="0">Tümü</option><option value="5">5 MB</option><option value="50">50 MB</option><option value="100">100 MB</option></select></label><small id="last"></small></section><button id="scan"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg>Sayfadaki dosyaları keşfet</button><div id="list"></div><div id="status" role="status"></div><script src="popup.js"></script></body></html>
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>DS Downloader</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1523;--panel:#152236;--panel2:#192a40;--line:#26364d;--text:#edf4fc;--muted:#96a9bf;--dim:#6b7f99;--accent:#5be4ff;--ok:#65dca1;--bad:#ff8791}
+*{box-sizing:border-box}
+body{width:310px;margin:0;padding:14px;background:var(--bg);color:var(--text);font:12px 'Segoe UI',system-ui,sans-serif}
+button,input,select{font:inherit}
+svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+button{border:0;border-radius:8px;background:var(--panel);color:var(--text);padding:7px 10px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button:hover{background:var(--panel2)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.primary{background:var(--accent);color:#071725;font-weight:600}
+.primary:hover{background:#a1efff}
+.icon{padding:6px;background:transparent;color:var(--muted)}
+.icon:hover{color:var(--accent);background:var(--panel)}
+header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+header img{width:32px;height:32px}
+header .title{flex:1;min-width:0}
+h1{font-size:15px;margin:0;font-weight:600;line-height:1.2}
+#connection{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--bad);margin-top:2px;overflow-wrap:anywhere}
+#connection::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0}
+#connection[data-ok=true]{color:var(--ok)}
+#connection[data-ok=wait]{color:var(--muted)}
+.urlrow{display:flex;gap:6px;margin-bottom:12px}
+input[type=url]{min-width:0;flex:1;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--text)}
+input[type=url]::placeholder{color:var(--dim)}
+input[type=url]:focus{border-color:#3a7f97}
+.card{background:var(--panel);border-radius:10px;padding:4px 12px;margin-bottom:10px}
+label{display:flex;align-items:center;gap:10px;padding:9px 0;cursor:pointer}
+label+label{border-top:1px solid var(--line)}
+label .txt{flex:1;min-width:0}
+label b{display:block;font-weight:500}
+label small{display:block;color:var(--muted);font-size:10.5px;margin-top:1px}
+label>svg{color:var(--accent)}
+input[type=checkbox]{appearance:none;width:32px;height:18px;border-radius:12px;background:#31425a;position:relative;margin:0;cursor:pointer;flex-shrink:0;transition:background .15s}
+input[type=checkbox]::after{content:'';position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:#e8f3ff;transition:left .15s}
+input[type=checkbox]:checked{background:#168da1}
+input[type=checkbox]:checked::after{left:17px}
+select{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:4px 6px;color:var(--text);cursor:pointer}
+#last{display:flex;gap:7px;align-items:flex-start;font-size:11px;color:var(--muted);line-height:1.4;margin:0 2px 10px;overflow-wrap:anywhere}
+#last svg{width:13px;height:13px;margin-top:1px}
+#scan{width:100%;justify-content:center;border:1px dashed #35506d;background:transparent;color:var(--muted);padding:8px}
+#scan:hover{color:var(--accent);border-color:var(--accent);background:transparent}
+#list{max-height:190px;overflow:auto;scrollbar-width:thin;scrollbar-color:#35566b transparent;margin-top:4px}
+.item{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:9px;margin-top:5px;background:var(--panel)}
+.badge{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;flex-shrink:0}
+.item .txt{flex:1;min-width:0}
+.item .name,.item .host{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.item .host{color:var(--muted);font-size:10.5px}
+.item button{padding:6px;background:transparent;color:var(--muted)}
+.item button:hover{background:var(--panel2);color:var(--accent)}
+.item button.done{color:var(--ok)}
+#status{display:block;font-size:11px;color:var(--muted);overflow-wrap:anywhere;line-height:1.35;text-align:center}
+#status:not(:empty){margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <img src="icon48.png" alt="">
+  <div class="title">
+    <h1>DS Downloader</h1>
+    <div id="connection" role="status" data-ok="wait">Bağlanıyor…</div>
+  </div>
+  <button id="test" class="icon" title="Bağlantıyı test et" aria-label="Bağlantıyı test et"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+</header>
+<div class="urlrow">
+  <input type="url" id="url" placeholder="İndirme bağlantısını yapıştır">
+  <button id="send" class="primary"><svg viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>İndir</button>
+</div>
+<div class="card">
+  <label><svg viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg><span class="txt"><b>Otomatik yakalama</b><small>Tarayıcı indirmelerini devral</small></span><input id="auto" type="checkbox"></label>
+  <label><svg viewBox="0 0 24 24"><path d="M9 15 15 9M10 6l1-1a4 4 0 0 1 6 6l-1 1M14 18l-1 1a4 4 0 0 1-6-6l1-1"/></svg><span class="txt"><b>Bağlantıda düğme</b><small>Dosya linklerinde göster</small></span><input id="overlay" type="checkbox"></label>
+  <label><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span class="txt"><b>Minimum boyut</b><small>Küçükler tarayıcıda kalır</small></span><select id="minMB"><option value="0">Tümü</option><option value="5">5 MB</option><option value="50">50 MB</option><option value="100">100 MB</option></select></label>
+</div>
+<div id="last"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg><span id="lastText"></span></div>
+<button id="scan"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg>Sayfadaki dosyaları keşfet</button>
+<div id="list"></div>
+<div id="status" role="status"></div>
+<script src="popup.js"></script>
+</body>
+</html>

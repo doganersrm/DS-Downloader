@@ -16,7 +16,7 @@ if not exist "%PYLAUNCH%" where py >nul 2>&1 || goto fail
 "%PYLAUNCH%" -3 "%SRC%\install_helpers.py" check || goto fail
 if not exist "%DST%" (mkdir "%DST%" || goto fail)
 if /i not "%SRC%"=="%DST%" (
-  for %%F in (app.py bridge.py handoff.py history.py integration.py native_host.py install_helpers.py motw.py version.py requirements.txt Kurulum.bat Guvenli_Mod.bat README.md) do (
+  for %%F in (app.py bridge.py handoff.py history.py integration.py native_host.py install_helpers.py motw.py version.py ui_cards.py requirements.txt Kurulum.bat Guvenli_Mod.bat README.md) do (
     copy /y "%SRC%\%%F" "%DST%\%%F" >nul || goto fail
   )
   xcopy "%SRC%\assets\*" "%DST%\assets\" /E /I /Y /Q >nul || goto fail

@@ -25,6 +25,8 @@ from bridge import DATA, valid_url, atomic_json, url_key, DuplicateDownload
 import integration
 from history import History
 from handoff import process_inbox
+from motw import Marker
+from version import VERSION, SHORT_VERSION
 ROOT = Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve().parent
 RESOURCE=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
 LOG=logging.getLogger('DSDownloader')
@@ -472,7 +474,7 @@ class App(tk.Tk):
         RoundedButton(top,icon='close',width=3,command=self.hide_window).pack(side='right',padx=(4,0))
         RoundedButton(top,icon='hide',width=3,command=self.minimize_window).pack(side='right')
         RoundedButton(top,icon='settings',width=3,command=self.preferences).pack(side='right')
-        self.label(top,'v5.6',size=9,color=MUTED).pack(side='right',padx=10)
+        self.label(top,'v'+SHORT_VERSION,size=9,color=MUTED).pack(side='right',padx=10)
         row=tk.Frame(main,bg=BG);row.pack(fill='x',pady=(0,8))
         ent=ttk.Entry(row,textvariable=self.url);ent.pack(side='left',fill='x',expand=True);ent.bind('<Return>',lambda _:self.add())
         RoundedButton(row,icon='paste',text='',command=self.paste).pack(side='left',padx=5)
@@ -886,7 +888,7 @@ class App(tk.Tk):
         self.notify('İndirme iptal edilsin mi?',filename(d)+'\n\nİş listeden kaldırılır. Varsayılan olarak kısmi dosya saklanır.' if path else filename(d)+'\n\nDosya konumu henüz doğrulanamadı; yalnızca indirme iptal edilir.','warning',parent=parent,confirm=lambda delete=None:self.request_action('cancel',gid,source,delete),delete_path=path)
 
     def worker(self):
-        try: self.engine.start(); history=History(); LOG.info('Engine ready'); self.events.put(('ready',None))
+        try: self.engine.start(); history=History(); marker=Marker(); LOG.info('Engine ready'); self.events.put(('ready',None))
         except Exception as e: LOG.exception('Engine startup failed'); self.engine.close(); self.events.put(('fatal',str(e))); return
         last=0
         try:
@@ -922,6 +924,8 @@ class App(tk.Tk):
                     try:
                         accepted=process_inbox(self.engine,history,self.browser_folder,self.browser_count) if cmd is None and self.commands.empty() else []
                         current=self.engine.snapshot(); history.update(current)
+                        # aria2 does not add Mark-of-the-Web; without it SmartScreen never checks the file.
+                        marker.update(current)
                         self.events.put(('snapshot',{**history.all(),**current}))
                         if accepted:self.events.put(('browser_added',accepted))
                     except Exception as e:
@@ -1064,7 +1068,7 @@ if __name__=='__main__':
             sys.exit(0)
     DATA.mkdir(parents=True,exist_ok=True)
     logging.basicConfig(filename=DATA/'startup.log',filemode='w',encoding='utf-8',level=logging.INFO,format='%(asctime)s %(threadName)s %(levelname)s %(message)s')
-    LOG.info('DS Downloader 5.6 startup; Python %s; OS %s',sys.version,os.name)
+    LOG.info('DS Downloader %s startup; Python %s; OS %s',VERSION,sys.version,os.name)
     with (DATA/'startup-stack.log').open('w',encoding='utf-8') as stack_log:
         faulthandler.enable(file=stack_log)
         faulthandler.dump_traceback_later(15,file=stack_log)

@@ -3,6 +3,7 @@ import json, os, struct, subprocess, sys
 from pathlib import Path
 from bridge import MAX_MESSAGE, submit, validate, DATA, atomic_json
 import time
+from version import VERSION
 
 def read_message(stream):
     h=stream.read(4)
@@ -45,7 +46,7 @@ def main():
         if msg['op']=='ping':
             DATA.mkdir(parents=True,exist_ok=True)
             atomic_json(DATA/('browser-'+msg['browser']+'.json'),{'seen':time.time()})
-            result={'ok':True,'version':'5.6.0'}
+            result={'ok':True,'version':VERSION}
         else:
             start_app()
             result=submit(msg)

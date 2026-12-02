@@ -46,10 +46,18 @@ def handle(msg,engine,history,folder,count,expires):
     history.unstage(gid)
     return {'ok':True,'gid':gid}
 
+def _mtime(p):
+    try: return p.stat().st_mtime
+    except FileNotFoundError: return float('inf')
+
+def oldest_requests(limit):
+    # Request names are random UUIDs; order by arrival time so none starves.
+    return sorted(INBOX.glob('*.request'),key=lambda p:(_mtime(p),p.name))[:limit]
+
 def process_inbox(engine,history,folder,count):
     accepted=[]
     INBOX.mkdir(parents=True,exist_ok=True)
-    for p in sorted(INBOX.glob('*.request'))[:1]:
+    for p in oldest_requests(1):
         rid=p.stem
         if not re.fullmatch('[0-9a-f]{32}',rid): continue
         try:

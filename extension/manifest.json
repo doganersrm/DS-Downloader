@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DS Download Capture",
-  "version": "5.7.0",
+  "version": "5.7.1",
   "description": "Dosya bağlantılarını DS Downloader masaüstü uygulamasına aktarır.",
   "permissions": [
     "downloads",

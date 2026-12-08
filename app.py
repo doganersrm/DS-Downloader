@@ -94,7 +94,7 @@ class Engine:
             s.bind(('127.0.0.1',0)); self.port = s.getsockname()[1]
         session = DATA / 'session.txt'
         session.touch(exist_ok=True)
-        args = [exe,'--no-conf=true','--enable-rpc=true','--rpc-listen-all=false',f'--rpc-listen-port={self.port}',f'--rpc-secret={self.secret}', '--rpc-allow-origin-all=false',f'--input-file={session}',f'--save-session={session}','--save-session-interval=5','--max-concurrent-downloads=3','--continue=true','--file-allocation=none','--disk-cache=64M','--enable-http-keep-alive=true','--max-overall-download-limit=0','--auto-save-interval=5','--max-tries=8','--retry-wait=5','--check-certificate=true','--allow-overwrite=false','--follow-torrent=false','--follow-metalink=false','--auto-file-renaming=true','--max-download-result=300','--summary-interval=0','--enable-color=false']
+        args = [exe,'--no-conf=true','--enable-rpc=true','--rpc-listen-all=false',f'--rpc-listen-port={self.port}',f'--rpc-secret={self.secret}', '--rpc-allow-origin-all=false',f'--input-file={session}',f'--save-session={session}','--save-session-interval=5','--max-concurrent-downloads=3','--file-allocation=none','--disk-cache=64M','--enable-http-keep-alive=true','--max-overall-download-limit=0','--auto-save-interval=5','--max-tries=8','--retry-wait=5','--check-certificate=true','--allow-overwrite=false','--follow-torrent=false','--follow-metalink=false','--auto-file-renaming=true','--max-download-result=300','--summary-interval=0','--enable-color=false']
         with (DATA / 'engine.log').open('w', encoding='utf-8') as log:
             self.process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=log, creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         for _ in range(30):
@@ -124,11 +124,15 @@ class Engine:
             return self._add(url,folder,count,paused,aliases)
 
     def _add(self, url, folder, count, paused, aliases):
+        # No 'continue': it treated an unrelated file with the same name as a partial
+        # download of this one (equal size -> 'complete' without downloading; smaller ->
+        # appended, corrupt). Own unfinished jobs resume from the session and .aria2 file.
+        # Same-named files are kept; the new one becomes name.1.ext.
         valid_url(url)
         if not 1 <= count <= 16: raise ValueError('Bağlantı sayısı 1–16 olmalıdır.')
         path = Path(folder).expanduser().resolve()
         path.mkdir(parents=True, exist_ok=True)
-        gid = self.rpc('addUri',[url],{'dir':str(path),'split':str(count),'max-connection-per-server':str(count),'min-split-size':'1M','continue':'true','pause':'true' if paused else 'false'})
+        gid = self.rpc('addUri',[url],{'dir':str(path),'split':str(count),'max-connection-per-server':str(count),'min-split-size':'1M','auto-file-renaming':'true','allow-overwrite':'false','pause':'true' if paused else 'false'})
         try: self.rpc('saveSession')
         except Exception:
             try: self.rpc('forceRemove',gid)

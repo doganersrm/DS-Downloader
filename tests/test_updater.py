@@ -64,6 +64,27 @@ class Download(unittest.TestCase):
         d=Path(tempfile.mkdtemp())/'güncel';d.mkdir()
         with self.assertRaises(updater.UpdateError):updater.prepare_install(d,1)
 
+class InstallerEnvironment(unittest.TestCase):
+    # Regression (5.7.0 -> 5.7.1): the frozen app's TCL_LIBRARY/TK_LIBRARY reached the
+    # installer, PyInstaller left tkinter out and the new EXE failed to start.
+    def test_frozen_app_variables_removed(self):
+        env=updater.clean_environment({'PATH':'C:\\Windows','TCL_LIBRARY':'C:\\T\\_MEI1\\_tcl_data','TK_LIBRARY':'x',
+            '_PYI_ARCHIVE_FILE':'a','_pyi_parent_process_level':'1','_MEIPASS2':'m','PYTHONHOME':'h','LOCALAPPDATA':'L'})
+        self.assertEqual(env,{'PATH':'C:\\Windows','LOCALAPPDATA':'L'})
+    def test_launch_uses_clean_environment(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ,{'TCL_LIBRARY':'gone','_PYI_ARCHIVE_FILE':'a'}),patch('updater.can_install',return_value=True),patch('updater.subprocess.Popen') as popen:
+            updater.launch(Path('guncelle.cmd'))
+        env=popen.call_args.kwargs['env'];self.assertNotIn('TCL_LIBRARY',env);self.assertNotIn('_PYI_ARCHIVE_FILE',env)
+    def test_kurulum_cleans_environment_and_checks_tk(self):
+        bat=(Path(__file__).resolve().parents[1]/'Kurulum.bat').read_bytes().decode('ascii')
+        for line in ('set "TCL_LIBRARY="','set "TK_LIBRARY="',"for /f \"delims==\" %%V in ('set _PYI_ 2^>nul') do set \"%%V=\""):
+            self.assertIn(line,bat)
+        self.assertLess(bat.index('set "TCL_LIBRARY="'),bat.index('-m PyInstaller'))
+        self.assertLess(bat.index('tkinter.Tcl()'),bat.index('--name DSDownloader'))
+        self.assertNotIn('\n',bat.replace('\r\n',''))  # CRLF only: cmd.exe misreads LF-only batch files
+
+
 class Banner(unittest.TestCase):
     def test_banner_and_confirm(self):
         import app

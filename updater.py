@@ -211,6 +211,22 @@ def prepare_install(src, pid):
     return script
 
 
+def clean_environment(environ=None):
+    """Environment for the installer without this frozen app's private variables.
+
+    PyInstaller sets TCL_LIBRARY/TK_LIBRARY to its temporary folder (deleted when the
+    app exits) and _PYI_* bookkeeping variables. Inherited by the installer they make
+    the new build leave out tkinter ("No module named 'tkinter'") or confuse the new EXE.
+    """
+    env = dict(os.environ if environ is None else environ)
+    for key in list(env):
+        upper = key.upper()
+        if upper.startswith('_PYI_') or upper in ('TCL_LIBRARY', 'TK_LIBRARY', 'TKPATH', 'PYTHONHOME',
+                                                  'PYTHONPATH', '_MEIPASS2'):
+            del env[key]
+    return env
+
+
 def can_install():
     return os.name == 'nt'
 
@@ -218,7 +234,7 @@ def can_install():
 def launch(script):
     if not can_install():
         raise UpdateError('Otomatik kurulum Windows üzerinde çalışır.')
-    subprocess.Popen(['cmd.exe', '/c', str(script)], cwd=str(Path(script).parent),
+    subprocess.Popen(['cmd.exe', '/c', str(script)], cwd=str(Path(script).parent), env=clean_environment(),
                      creationflags=getattr(subprocess, 'CREATE_NEW_CONSOLE', 0), close_fds=True)
 
 

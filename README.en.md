@@ -3,11 +3,11 @@
   <h1>DS Downloader</h1>
   <p><strong>Parallel downloads. One clean interface.</strong></p>
   <p>A free, open-source download manager for Windows, powered by aria2.</p>
-  <img alt="Version 5.7 Beta" src="https://img.shields.io/badge/version-5.7%20Beta-38BDF8?style=flat-square" />
+  <a href="https://github.com/doganersrm/DS-Downloader/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/doganersrm/DS-Downloader?label=version&style=flat-square&color=38BDF8" /></a>
   <img alt="Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D4?style=flat-square" />
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2EA043?style=flat-square" /></a>
   <br /><br />
-  <a href="https://github.com/doganersrm/DS-Downloader/releases/download/v5.7-beta/DS_Downloader_v5_7.zip"><img alt="Download for Windows" src="https://img.shields.io/badge/Download%20for%20Windows-v5.7%20Beta-0E7490?style=for-the-badge" /></a>
+  <a href="https://github.com/doganersrm/DS-Downloader/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/badge/Download%20for%20Windows-Latest%20release-0E7490?style=for-the-badge" /></a>
   <p><a href="https://github.com/doganersrm/DS-Downloader/releases">Releases</a> · <a href="#installation">Installation</a> · <a href="#browser-integration">Browser integration</a> · <a href="README.md">Türkçe</a></p>
 </div>
 
@@ -32,7 +32,7 @@ DS Downloader combines an established open-source download engine with a compact
   <tr><td>Monitor and manage active downloads without opening the main window.</td><td>Capture downloads, discover file links, or submit a URL manually.</td></tr>
 </table>
 
-*v5.6 interface screenshots with Turkish UI labels; v5.7 refreshed the look. Displayed speeds are examples, not guaranteed performance.*
+*Screenshots of the actual app with Turkish UI labels. Displayed speeds are examples, not guaranteed performance.*
 
 ## Features
 
@@ -47,7 +47,7 @@ DS Downloader combines an established open-source download engine with a compact
 
 **Requirements:** Windows 10/11 and internet access. WinGet is required for automatic installation of missing Python or aria2 components.
 
-1. [Download the v5.7 Beta ZIP](https://github.com/doganersrm/DS-Downloader/releases/download/v5.7-beta/DS_Downloader_v5_7.zip).
+1. [Open the latest release](https://github.com/doganersrm/DS-Downloader/releases/latest) and download `DS_Downloader_v….zip` from **Assets**.
 2. Extract the entire ZIP archive.
 3. Run `Kurulum.bat` to install dependencies, build the Windows executables locally and register the browser native messaging host.
 4. Open DS Downloader from the desktop or Start menu shortcut.
@@ -66,7 +66,7 @@ In the desktop application settings, choose the Chrome or Edge connection button
 | Enable Developer mode in the upper-right corner | Enable Developer mode in the left sidebar |
 | Click Load unpacked | Click Load unpacked |
 
-Select `%LOCALAPPDATA%\Programs\DSDownloader\extension` in the Windows folder picker, pin **DS Download Capture**, open it (the connection is checked automatically; the refresh icon at the top right checks again) and confirm the green status `Bağlı · 5.7.0`, then enable automatic capture and select the minimum file size. Choose All (`Tümü`) to capture eligible files regardless of size.
+Select `%LOCALAPPDATA%\Programs\DSDownloader\extension` in the Windows folder picker, pin **DS Download Capture**, open it (the connection is checked automatically; the refresh icon at the top right checks again) and confirm the green status `Bağlı · <version>` (for example `Bağlı · 5.7.2`), then enable automatic capture and select the minimum file size. Choose All (`Tümü`) to capture eligible files regardless of size.
 
 The extension is not published in the Chrome or Edge extension stores. Initial installation requires user approval. From version 5.7 on, the app checks GitHub Releases for new versions: when one is available a banner appears in the main window. Click **Güncelle** (Update) and the app downloads the package, verifies its SHA-256 digest, closes, installs the new version and restarts. Settings, history and unfinished downloads are kept, and the browser extension reloads itself. Updating from 5.6 or older requires running the new `Kurulum.bat` once by hand.
 

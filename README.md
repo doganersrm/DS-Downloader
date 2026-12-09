@@ -3,12 +3,12 @@
   <h1>DS Downloader</h1>
   <p><strong>Çok parçalı indirme. Tek bir sade arayüz.</strong></p>
   <p>Windows için ücretsiz, açık kaynaklı ve aria2 tabanlı indirme yöneticisi.</p>
-  <a href="https://github.com/doganersrm/DS-Downloader/releases/tag/v5.7-beta"><img alt="Sürüm: 5.7 Beta" src="https://img.shields.io/badge/sürüm-5.7%20Beta-38BDF8?style=flat-square" /></a>
+  <a href="https://github.com/doganersrm/DS-Downloader/releases/latest"><img alt="Son sürüm" src="https://img.shields.io/github/v/release/doganersrm/DS-Downloader?label=s%C3%BCr%C3%BCm&style=flat-square&color=38BDF8" /></a>
   <img alt="Platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D4?style=flat-square&logo=windows" />
   <img alt="Python" src="https://img.shields.io/badge/Python-Tkinter-3776AB?style=flat-square&logo=python&logoColor=white" />
   <a href="LICENSE"><img alt="MIT lisansı" src="https://img.shields.io/badge/license-MIT-2EA043?style=flat-square" /></a>
   <br /><br />
-  <a href="https://github.com/doganersrm/DS-Downloader/releases/download/v5.7-beta/DS_Downloader_v5_7.zip"><img alt="Windows için indir" src="https://img.shields.io/badge/Windows%20için%20indir-v5.7%20Beta-0E7490?style=for-the-badge" /></a>
+  <a href="https://github.com/doganersrm/DS-Downloader/releases/latest"><img alt="Windows için indir" src="https://img.shields.io/badge/Windows%20için%20indir-En%20son%20sürüm-0E7490?style=for-the-badge" /></a>
   <p><a href="https://github.com/doganersrm/DS-Downloader/releases">Sürümler</a> · <a href="#kurulum">Kurulum</a> · <a href="#tarayıcı-entegrasyonu">Tarayıcı entegrasyonu</a> · <a href="README.en.md">English</a></p>
 </div>
 
@@ -45,7 +45,7 @@ Dosya adı, indirme durumu, ilerleme, boyut, hız, kalan süre ve gerçek bağla
   </tr>
 </table>
 
-*Ekran görüntüleri v5.6 uygulamasından alınmıştır; v5.7 ile görünüm yenilendi. Görünen hızlar örnektir; bir performans garantisi değildir.*
+*Ekran görüntüleri gerçek uygulamadan alınmıştır. Görünen hızlar örnektir; bir performans garantisi değildir.*
 
 ## Özellikler
 
@@ -63,7 +63,7 @@ Dosya adı, indirme durumu, ilerleme, boyut, hız, kalan süre ve gerçek bağla
 
 **Gereksinimler:** Windows 10 veya 11, internet bağlantısı; Python veya aria2 eksikse otomatik kurulum için WinGet gerekir. Bu sürüm beta aşamasındadır.
 
-1. [DS Downloader v5.7 Beta ZIP paketini indir](https://github.com/doganersrm/DS-Downloader/releases/download/v5.7-beta/DS_Downloader_v5_7.zip).
+1. [En son sürümün sayfasını aç](https://github.com/doganersrm/DS-Downloader/releases/latest) ve **Assets** bölümündeki `DS_Downloader_v….zip` dosyasını indir.
 2. ZIP dosyasının tamamını bir klasöre çıkart.
 3. `Kurulum.bat` dosyasını çalıştır ve ekrandaki kurulum işlemlerinin tamamlanmasını bekle.
 4. Oluşturulan masaüstü veya Başlat menüsü kısayolundan DS Downloader'ı aç.
@@ -99,7 +99,7 @@ Ana programdaki Ayarlar bölümünden **Chrome ile bağlan** veya **Edge ile ba�
    ```
 
 4. Tarayıcıdaki uzantılar menüsünden **DS Download Capture** eklentisini sabitle.
-5. Eklentiyi aç; bağlantı kendiliğinden kontrol edilir. Başlığın altında yeşil `Bağlı · 5.7.0` yazısını gör (tekrar denemek için sağ üstteki yenile simgesine bas).
+5. Eklentiyi aç; bağlantı kendiliğinden kontrol edilir. Başlığın altında yeşil `Bağlı · 5.7.2` gibi sürüm numarasıyla biten yazıyı gör (tekrar denemek için sağ üstteki yenile simgesine bas).
 6. Otomatik yakalamayı etkinleştir. Tüm dosyaları yakalamak için minimum boyutu **Tümü** olarak seç.
 
 Eklenti Chrome Web Store veya Microsoft Edge Add-ons mağazasında yayımlanmadığından ilk kurulum kullanıcı onayı gerektirir. Bundan sonraki sürümler için ek bir şey yapman gerekmez.
@@ -147,7 +147,7 @@ Eklenti HTTP/HTTPS sayfalarında bağlantı keşfi ve indirme yakalama için gen
 
 - Oturum açma gerektiren, tek kullanımlık veya DRM korumalı bağlantılar desteklenmez. Normal HTTP/HTTPS dosya indirmeleri hedeflenir.
 - Firefox desteği mevcut değildir.
-- Windows ortamları, DPI ayarları ve ağ koşulları arasında farklı davranışlar oluşabilir. v5.7 bir **beta** sürümüdür; otomatik testler gerçek Windows ve tarayıcı testinin yerini tutmaz.
+- Windows ortamları, DPI ayarları ve ağ koşulları arasında farklı davranışlar oluşabilir. DS Downloader şu an **beta** aşamasındadır; otomatik testler gerçek Windows ve tarayıcı testinin yerini tutmaz.
 - Açılış sorunu yaşanırsa `Guvenli_Mod.bat` kullanılabilir. Hata günlükleri `%LOCALAPPDATA%\DSDownloaderV2` altında bulunur.
 
 Ayrıntılı değişiklik geçmişi, test kapsamı ve sorun giderme: [Teknik notlar](docs/technical-notes.md).
@@ -167,5 +167,5 @@ DS Downloader kaynak kodu [MIT Lisansı](LICENSE) ile yayımlanmaktadır. aria2 
 <div align="center">
   <strong>DS Downloader</strong><br />
   Küçük bir ihtiyaçtan doğan, GPT desteğiyle geliştirilen açık kaynaklı bir proje.<br /><br />
-  <a href="https://github.com/doganersrm/DS-Downloader">GitHub</a> · <a href="https://github.com/doganersrm/DS-Downloader/releases">İndir</a> · <a href="https://github.com/doganersrm/DS-Downloader/issues">Geri bildirim</a>
+  <a href="https://github.com/doganersrm/DS-Downloader">GitHub</a> · <a href="https://github.com/doganersrm/DS-Downloader/releases/latest">İndir</a> · <a href="https://github.com/doganersrm/DS-Downloader/issues">Geri bildirim</a>
 </div>

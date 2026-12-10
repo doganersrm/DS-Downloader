@@ -5,7 +5,8 @@
   if (globalThis.__dsVideoBarInstalled) return;
   globalThis.__dsVideoBarInstalled = true;
 
-  const MIN_W = 220, MIN_H = 124;
+  // Small enough for side-column news players (~270x120), large enough to skip thumbnails and ads.
+  const MIN_W = 160, MIN_H = 90, COMPACT_W = 320;
   const QUALITIES = [['best', 'En iyi kalite'], ['1080', '1080p'], ['720', '720p'], ['audio', 'Sadece ses (M4A)']];
   let enabled = true, current = null, hideTimer = null, menuOpen = false, busy = false, frame = 0;
 
@@ -25,7 +26,10 @@
 .menu[hidden]{display:none}
 .menu button{all:initial;display:block;box-sizing:border-box;width:100%;padding:8px 10px;border-radius:7px;color:#edf4fc;font:500 12px 'Segoe UI',system-ui,sans-serif;cursor:pointer}
 .menu button:hover,.menu button:focus-visible{background:#192a40;color:#5be4ff;outline:none}
-.menu small{display:block;padding:5px 10px 3px;color:#96a9bf;font:500 10.5px 'Segoe UI',system-ui,sans-serif}`;
+.menu small{display:block;padding:5px 10px 3px;color:#96a9bf;font:500 10.5px 'Segoe UI',system-ui,sans-serif}
+.compact .main{padding:5px 6px;gap:4px}.compact .t{display:none}
+.tight .menu{display:grid;grid-template-columns:1fr 1fr;gap:3px;min-width:0;width:max-content;padding:4px}
+.tight .menu[hidden]{display:none}.tight .menu small{display:none}.tight .menu button{padding:6px 9px;font-size:11.5px;white-space:nowrap}`;
   try { const sheet = new CSSStyleSheet(); sheet.replaceSync(css); shadow.adoptedStyleSheets = [sheet]; }
   catch { const st = document.createElement('style'); st.textContent = css; shadow.append(st); }
 
@@ -33,7 +37,8 @@
   const main = document.createElement('button'); main.className = 'main'; main.setAttribute('aria-haspopup', 'menu'); main.setAttribute('aria-expanded', 'false');
   const bolt = document.createElement('span'); bolt.className = 'bolt';
   bolt.innerHTML = '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>';
-  const label = document.createElement('span'); label.textContent = 'Videoyu indir';
+  const label = document.createElement('span'); label.className = 't'; label.textContent = 'Videoyu indir';
+  main.title = 'DS Downloader ile videoyu indir';
   const chev = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); chev.setAttribute('viewBox', '0 0 24 24'); chev.classList.add('chev');
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', 'm6 9 6 6 6-6'); chev.append(path);
   main.append(bolt, label, chev);
@@ -58,7 +63,13 @@
   document.addEventListener('fullscreenchange', () => { attach(); place(); });
 
   const setLabel = (text, state = '') => { label.textContent = text; main.dataset.state = state; };
-  function openMenu(open) { menuOpen = open; menu.hidden = !open; main.setAttribute('aria-expanded', String(open)); }
+  function openMenu(open) {
+    if (open) {  // small embedded players: a 2x2 menu that fits below the bar
+      const room = innerHeight - host.getBoundingClientRect().bottom - 10;
+      wrap.classList.toggle('tight', room < 180);
+    }
+    menuOpen = open; menu.hidden = !open; main.setAttribute('aria-expanded', String(open));
+  }
   function hide() { if (menuOpen || busy) return; host.style.display = 'none'; current = null; }
   function scheduleHide(ms = 900) { clearTimeout(hideTimer); hideTimer = setTimeout(hide, ms); }
 
@@ -69,6 +80,17 @@
     return cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0 ? null : r;
   }
   function videoAt(x, y) {
+    // Elements under the pointer first (cheap; looks inside open shadow roots of player widgets).
+    const seen = new Set();
+    const scan = root => {
+      for (const el of root.elementsFromPoint(x, y)) {
+        if (seen.has(el)) continue; seen.add(el);
+        if (el.tagName === 'VIDEO' && visibleRect(el)) return el;
+        if (el.shadowRoot) { const v = scan(el.shadowRoot); if (v) return v; }
+      }
+      return null;
+    };
+    try { const v = scan(document); if (v) return v; } catch { /* old engines */ }
     let best = null;
     for (const v of document.querySelectorAll('video')) {
       const r = visibleRect(v);
@@ -82,6 +104,7 @@
     const r = visibleRect(current);
     if (!r) { hide(); return; }
     host.style.display = 'block';
+    wrap.classList.toggle('compact', r.width < COMPACT_W);
     const w = host.getBoundingClientRect().width || 150;
     host.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.right - w - 12)) + 'px';
     host.style.top = Math.max(4, Math.min(innerHeight - 40, r.top + 12)) + 'px';

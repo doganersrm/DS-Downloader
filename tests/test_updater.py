@@ -27,7 +27,7 @@ class Opener:
 
 class Selection(unittest.TestCase):
     def test_versions(self):
-        self.assertEqual(updater.parse_version('v5.7-beta'),(5,7,0));self.assertEqual(updater.parse_version('5.10.2'),(5,10,2));self.assertIsNone(updater.parse_version('beta'))
+        self.assertEqual(updater.parse_version('v5.7-beta'),(5,7,0));self.assertEqual(updater.parse_version('5.10.2'),(5,10,2));self.assertIsNone(updater.parse_version('beta'));self.assertEqual(updater.parse_version('v5_8_2beta'),(5,8,2));self.assertEqual(updater.parse_version('DS Downloader v5.8.2 Beta'),(5,8,2))
     def test_newest_non_draft_including_prerelease(self):
         op=Opener([release('v5.6-beta',pre=True),release('v6.0',draft=True),release('v5.8-beta',pre=True),release('v5.7')])
         r=updater.check('5.7.0',op);self.assertEqual((r.version,r.prerelease,r.label),((5,8,0),True,'5.8'))

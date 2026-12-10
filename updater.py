@@ -49,8 +49,9 @@ class Release:
 
 
 def parse_version(text):
-    """'v5.7-beta' -> (5, 7, 0); None when no version number is present."""
-    m = re.search(r'(\d+)\.(\d+)(?:\.(\d+))?', text or '')
+    """'v5.7-beta' / 'v5_7beta' -> (5, 7, 0); None when no version number is present."""
+    # Dots or underscores: 'v5.8.2-beta' and 'v5_8_2beta' are the same version.
+    m = re.search(r'(\d+)[._](\d+)(?:[._](\d+))?', text or '')
     return tuple(int(x or 0) for x in m.groups()) if m else None
 
 

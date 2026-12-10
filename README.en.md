@@ -82,6 +82,12 @@ Actual speed depends on server limits, HTTP Range support, network capacity and 
 
 The desktop interface is built with Python, Tkinter, Pillow and pystray. It communicates with aria2 through local JSON-RPC, stores history in SQLite and accepts browser requests through Manifest V3 extensions and Native Messaging. The installer builds executables with PyInstaller.
 
+## Video downloads
+
+From version 5.8 on, DS Downloader can download video and audio from YouTube and many other sites using the open-source [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org). Hover over a video and use the **Videoyu indir** (Download video) button to pick a quality (best, 1080p, 720p or audio only), use **Bu sayfadaki videoyu indir** in the extension popup, or paste a video page link into the main window. Separate video and audio streams are merged into one MP4; video downloads can be paused and resume after a restart.
+
+On first use yt-dlp and ffmpeg (about 115 MB) are downloaded once from their official GitHub releases and verified against their SHA-256 sums; yt-dlp updates itself every few days. DRM-protected media cannot be downloaded, and sign-in or age-restricted videos are not supported yet. Respecting each site's terms of service and copyright is the user's responsibility; YouTube's terms, for example, do not allow downloading except where YouTube offers it.
+
 ## Usage and limitations
 
 Paste a direct HTTP/HTTPS file URL into the desktop window or use the browser extension. Single-click the lightning tray icon to open the quick view; double-click it to open the main window. Successful browser handoffs display the quick view temporarily. Minimize sends the main window to the taskbar; closing it hides it in the tray. Use Exit to close the application completely.

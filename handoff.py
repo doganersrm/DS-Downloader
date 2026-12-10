@@ -20,8 +20,15 @@ def probe(msg):
         if size and not actual: raise ValueError('Dosya boyutu doğrulanamadı.')
         if not r.read(1) and size: raise ValueError('Dosya içeriği boş.')
 
-def handle(msg,engine,history,folder,count,expires):
+def handle(msg,engine,history,folder,count,expires,videos=None):
     msg=validate(msg); op=msg['op']
+    if op=='video':
+        if videos is None: raise ValueError('Video indirme kullanılamıyor.')
+        if time.time()>=expires: raise TimeoutError('İndirme isteğinin süresi doldu.')
+        try: gid=videos.add(msg['url'],folder,msg.get('quality','best'),msg.get('media',()),msg.get('title',''))
+        except DuplicateDownload as e:
+            return {'ok':False,'duplicate':True,'gid':e.gid,'status':e.status,'error':str(e)}
+        return {'ok':True,'gid':gid}
     if op in ('add','stage'):
         aliases=(msg['originalUrl'],) if msg.get('originalUrl') else ()
         try:
@@ -54,7 +61,7 @@ def oldest_requests(limit):
     # Request names are random UUIDs; order by arrival time so none starves.
     return sorted(INBOX.glob('*.request'),key=lambda p:(_mtime(p),p.name))[:limit]
 
-def process_inbox(engine,history,folder,count):
+def process_inbox(engine,history,folder,count,videos=None):
     accepted=[]
     INBOX.mkdir(parents=True,exist_ok=True)
     for p in oldest_requests(1):
@@ -64,8 +71,8 @@ def process_inbox(engine,history,folder,count):
             obj=json.loads(p.read_text(encoding='utf-8'))
             if obj['id']!=rid or time.time()>=obj['expires']:
                 p.unlink(missing_ok=True); continue
-            result=handle(obj['message'],engine,history,folder,count,obj['expires'])
-            if result.get('ok') and obj['message']['op'] in ('add','commit'):accepted.append(result['gid'])
+            result=handle(obj['message'],engine,history,folder,count,obj['expires'],videos)
+            if result.get('ok') and obj['message']['op'] in ('add','commit','video'):accepted.append(result['gid'])
         except FileNotFoundError: continue
         except Exception as e: result={'ok':False,'error':str(e)}
         if p.exists():

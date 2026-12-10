@@ -1,5 +1,5 @@
 const HOST='com.ds.downloader';
-const DEFAULTS={auto:true,overlay:true,minMB:0};
+const DEFAULTS={auto:true,overlay:true,videoBar:true,minMB:0};
 function eligible(s){try {const u=new URL(s);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password;}catch{return false;}}
 // After an app update the extension folder holds newer files; reload once to pick them up.
 // Never reload while a takeover is in flight: the browser download would be left paused.
@@ -27,7 +27,36 @@ async function manual(url){
 }
 chrome.runtime.onInstalled.addListener(async()=>{await chrome.contextMenus.removeAll();chrome.contextMenus.create({id:'ds-download',title:'DS Downloader ile indir',contexts:['link']});});
 chrome.contextMenus.onClicked.addListener(async(info)=>{if(info.menuItemId==='ds-download')try{await manual(info.linkUrl);}catch(e){await notify(e.message);}});
-chrome.runtime.onMessage.addListener((msg,sender,reply)=>{if(msg?.type==='ping'){native({op:'ping',browser:msg.browser}).then(r=>reply(r)).catch(e=>reply({ok:false,error:e.message}));return true;}if(msg?.type!=='download')return false;manual(msg.url).then(r=>reply(r)).catch(e=>reply({ok:false,error:e.message}));return true;});
+chrome.runtime.onMessage.addListener((msg,sender,reply)=>{if(msg?.type==='ping'){native({op:'ping',browser:msg.browser}).then(r=>reply(r)).catch(e=>reply({ok:false,error:e.message}));return true;}if(msg?.type==='video'){videoRequest(msg,sender).then(r=>reply(r)).catch(e=>reply({ok:false,error:e.message}));return true;}if(msg?.type!=='download')return false;manual(msg.url).then(r=>reply(r)).catch(e=>reply({ok:false,error:e.message}));return true;});
+// Video: stream playlists (HLS .m3u8 / DASH .mpd) the page loaded are remembered per tab
+// (session storage: survives service-worker restarts, cleared with the browser session).
+// They are extra sources for yt-dlp when it cannot find the video on the page itself.
+const STREAM=/\.(m3u8|mpd)(?:$|[?#])/i;
+// Read-modify-write of the per-tab list is queued: a page often requests several playlists at once.
+let streamQueue=Promise.resolve();
+function queueStreams(task){streamQueue=streamQueue.then(task).catch(()=>{});return streamQueue;}
+function rememberStream(tabId,url){if(tabId<0||!eligible(url)||!chrome.storage.session)return streamQueue;return queueStreams(async()=>{const key='streams:'+tabId;const o=await chrome.storage.session.get({[key]:[]});const list=[url,...o[key].filter(u=>u!==url)].slice(0,5);await chrome.storage.session.set({[key]:list});});}
+chrome.webRequest?.onBeforeRequest.addListener(d=>{
+ if(d.type==='main_frame'&&d.tabId>=0){if(chrome.storage.session)queueStreams(()=>chrome.storage.session.remove('streams:'+d.tabId));return;}
+ if(STREAM.test(d.url))rememberStream(d.tabId,d.url).catch(()=>{});
+},{urls:['http://*/*','https://*/*']});
+const videoInFlight=new Set();
+async function videoRequest(msg,sender){
+ const url=msg.url;if(!eligible(url))throw Error('HTTP/HTTPS sayfası gerekli.');
+ const quality=['best','1080','720','audio'].includes(msg.quality)?msg.quality:'best';
+ let streams=[];const tabId=sender?.tab?.id??msg.tabId;
+ if(tabId>=0&&chrome.storage.session){await streamQueue;const key='streams:'+tabId;streams=(await chrome.storage.session.get({[key]:[]}))[key];}
+ const media=[...(Array.isArray(msg.media)?msg.media:[]),...streams].filter(u=>eligible(u)&&u!==url);
+ const key=urlKey(url)+'#'+quality;
+ if(videoInFlight.has(key))return {ok:false,duplicate:true,error:'Bu video zaten aktarılıyor.'};
+ videoInFlight.add(key);inflight++;
+ try{
+  const r=await native({op:'video',url,quality,media:[...new Set(media)].slice(0,5),title:String(msg.title||'').slice(0,300)});
+  await report(r.duplicate?r.error:'Video kuyruğa eklendi.');
+  if(r.duplicate)await notify(r.error);
+  return r;
+ }finally{videoInFlight.delete(key);inflight--;maybeReload().catch(()=>{});}
+}
 const attempted=new Set();
 async function takeover(item){
  const cfg=await chrome.storage.local.get(DEFAULTS);

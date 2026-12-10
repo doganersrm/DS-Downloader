@@ -26,6 +26,7 @@ import integration
 from history import History
 from handoff import process_inbox
 from motw import Marker
+from video import VideoManager, is_video_page
 import updater
 from version import VERSION, SHORT_VERSION
 from ui_cards import CardList, ProgressBar, StatTile, RoundedPanel, badge, rounded_rect, file_type, duration, fit, mix, STATUS_COLORS
@@ -396,7 +397,7 @@ class App(tk.Tk):
         try: faulthandler.cancel_dump_traceback_later()
         except Exception: pass
         threading.Thread(target=self.worker,daemon=True,name='download-engine').start()
-        if not SAFE_MODE:self.after(15000,self.scheduled_update_check)
+        if not SAFE_MODE:self._update_timer=self.after(15000,self.scheduled_update_check)
         if not SAFE_MODE and os.name=='nt':
             self.init_tray()
             if '--background' in sys.argv:
@@ -550,7 +551,9 @@ class App(tk.Tk):
         """Text for one card: name, status label, percent and a meta line."""
         total=int(d.get('totalLength',0));done=int(d.get('completedLength',0));speed=int(d.get('downloadSpeed',0));st=d.get('status','')
         pct=100*done/total if total else (100 if st=='complete' else 0)
+        note=d.get('dsNote','')
         if d['gid'] in self.pending_actions:meta=ACTION_LABELS[self.pending_actions[d['gid']][0]]
+        elif note and st in ('active','waiting'):meta=note  # video: fetching info, merging, installing tools
         elif st=='active':
             parts=[f'{human(done)} / {human(total) if total else "?"}',f'%{pct:.0f}',human(speed)+'/s']
             if total and speed:parts.append(duration((total-done)/speed)+' kaldı')
@@ -893,7 +896,7 @@ class App(tk.Tk):
     def scheduled_update_check(self):
         if self.closing:return
         if self.auto_update.get():self.check_updates()
-        self.after(6*3600*1000,self.scheduled_update_check)
+        self._update_timer=self.after(6*3600*1000,self.scheduled_update_check)
     def check_updates(self,manual=False):
         if self.update_busy or self.closing:return
         if manual:self.status.set('Güncellemeler denetleniyor…')
@@ -1019,7 +1022,8 @@ class App(tk.Tk):
             url=self.url.get().strip(); count=self.count.get(); folder=self.folder.get().strip()
             if not folder or not url: raise ValueError('Bağlantı ve kayıt klasörü gerekli.')
             valid_url(url)
-            self.commands.put(('add',url,folder,count))
+            # Video pages (YouTube etc.) and stream playlists go to yt-dlp, files to aria2.
+            self.commands.put(('video',url,folder,'best') if is_video_page(url) else ('add',url,folder,count))
         except Exception as e: self.notify('İndirme',self.friendly_error(e),'error')
 
     def selected_action(self,action):
@@ -1047,7 +1051,7 @@ class App(tk.Tk):
         self.notify('İndirme iptal edilsin mi?',filename(d)+'\n\nİş listeden kaldırılır. Varsayılan olarak kısmi dosya saklanır.' if path else filename(d)+'\n\nDosya konumu henüz doğrulanamadı; yalnızca indirme iptal edilir.','warning',parent=parent,confirm=lambda delete=None:self.request_action('cancel',gid,source,delete),delete_path=path)
 
     def worker(self):
-        try: self.engine.start(); history=History(); marker=Marker(); LOG.info('Engine ready'); self.events.put(('ready',None))
+        try: self.engine.start(); history=History(); marker=Marker(); self.videos=videos=VideoManager(); LOG.info('Engine ready'); self.events.put(('ready',None))
         except Exception as e: LOG.exception('Engine startup failed'); self.engine.close(); self.events.put(('fatal',str(e))); return
         last=0
         try:
@@ -1059,9 +1063,14 @@ class App(tk.Tk):
                     if cmd[0]=='close': break
                     try:
                         if cmd[0]=='add': self.engine.add(*cmd[1:]); self.events.put(('added',cmd[1]))
+                        elif cmd[0]=='video': videos.add(cmd[1],cmd[2],cmd[3]); self.events.put(('added',cmd[1]))
                         elif cmd[0]=='action':
                             action,gid=cmd[1:3];delete_path=cmd[3] if len(cmd)>3 else None
-                            if action=='clear':
+                            if videos.owns(gid):
+                                # Video jobs (yt-dlp) have their own manager; same actions, same states.
+                                videos.action(action,gid,delete_path)
+                                if action in ('cancel','clear'):videos.forget(gid);history.remove(gid)
+                            elif action=='clear':
                                 # A persisted history row may no longer exist in aria2.
                                 self.engine.forget_result(gid)
                                 history.remove(gid)
@@ -1081,8 +1090,8 @@ class App(tk.Tk):
                     last=0
                 if time.monotonic()-last>=1:
                     try:
-                        accepted=process_inbox(self.engine,history,self.browser_folder,self.browser_count) if cmd is None and self.commands.empty() else []
-                        current=self.engine.snapshot(); history.update(current)
+                        accepted=process_inbox(self.engine,history,self.browser_folder,self.browser_count,videos) if cmd is None and self.commands.empty() else []
+                        videos.tick(); current={**self.engine.snapshot(),**videos.snapshot()}; history.update(current)
                         # aria2 does not add Mark-of-the-Web; without it SmartScreen never checks the file.
                         marker.update(current)
                         self.events.put(('snapshot',{**history.all(),**current}))
@@ -1096,6 +1105,8 @@ class App(tk.Tk):
             try:
                 history.update(self.engine.snapshot())
             except Exception: pass
+            try: videos.close()
+            except Exception: LOG.exception('Video manager close failed')
             history.close(); self.engine.close(); self.events.put(('closed',None))
 
     def consume(self):
@@ -1206,6 +1217,10 @@ class App(tk.Tk):
             if ratio: self.blocks.create_rectangle(x,1,x+(stride-2)*ratio,h-1,fill=STATUS_COLORS.get(d['status'],ACCENT),outline='')
 
     def finish(self):
+        timer=getattr(self,'_update_timer',None)
+        if timer:
+            try:self.after_cancel(timer)
+            except Exception:pass
         if self.tray:
             def stop_tray():
                 try:self.tray.stop()

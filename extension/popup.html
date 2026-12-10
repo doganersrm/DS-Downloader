@@ -42,6 +42,7 @@ input[type=checkbox]:checked::after{left:17px}
 select{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:4px 6px;color:var(--text);cursor:pointer}
 #last{display:flex;gap:7px;align-items:flex-start;font-size:11px;color:var(--muted);line-height:1.4;margin:0 2px 10px;overflow-wrap:anywhere}
 #last svg{width:13px;height:13px;margin-top:1px}
+.wide{width:100%;justify-content:center;margin-bottom:6px;padding:8px}
 #scan{width:100%;justify-content:center;border:1px dashed #35506d;background:transparent;color:var(--muted);padding:8px}
 #scan:hover{color:var(--accent);border-color:var(--accent);background:transparent}
 #list{max-height:190px;overflow:auto;scrollbar-width:thin;scrollbar-color:#35566b transparent;margin-top:4px}
@@ -73,9 +74,11 @@ select{background:var(--bg);border:1px solid var(--line);border-radius:7px;paddi
 <div class="card">
   <label><svg viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg><span class="txt"><b>Otomatik yakalama</b><small>Tarayıcı indirmelerini devral</small></span><input id="auto" type="checkbox"></label>
   <label><svg viewBox="0 0 24 24"><path d="M9 15 15 9M10 6l1-1a4 4 0 0 1 6 6l-1 1M14 18l-1 1a4 4 0 0 1-6-6l1-1"/></svg><span class="txt"><b>Bağlantıda düğme</b><small>Dosya linklerinde göster</small></span><input id="overlay" type="checkbox"></label>
+  <label><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg><span class="txt"><b>Videoda düğme</b><small>YouTube ve diğer videolarda göster</small></span><input id="videoBar" type="checkbox"></label>
   <label><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span class="txt"><b>Minimum boyut</b><small>Küçükler tarayıcıda kalır</small></span><select id="minMB"><option value="0">Tümü</option><option value="5">5 MB</option><option value="50">50 MB</option><option value="100">100 MB</option></select></label>
 </div>
 <div id="last"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg><span id="lastText"></span></div>
+<button id="pageVideo" class="wide"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>Bu sayfadaki videoyu indir</button>
 <button id="scan"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg>Sayfadaki dosyaları keşfet</button>
 <div id="list"></div>
 <div id="status" role="status"></div>

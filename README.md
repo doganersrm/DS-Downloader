@@ -58,6 +58,7 @@ Dosya adı, indirme durumu, ilerleme, boyut, hız, kalan süre ve gerçek bağla
 | Hız, kalan süre ve bağlantı sayısı | Otomatik yakalama ve sayfa bağlantısı keşfi |
 | Aynı bağlantının tekrar eklenmesini önleme | Bağlantı üzerinde ve sağ tık menüsünde indirme |
 | İptalde isteğe bağlı kısmi dosya temizliği | Tarayıcıdan aktarımda beş saniyelik hızlı görünüm |
+| YouTube ve diğer sitelerden video/ses indirme | Video üzerinde kalite seçmeli indirme düğmesi |
 
 ## Kurulum
 
@@ -110,6 +111,19 @@ Eklenti Chrome Web Store veya Microsoft Edge Add-ons mağazasında yayımlanmad�
 
 Otomatik denetimi **Ayarlar → Güncellemeler** bölümünden kapatabilir veya **Şimdi denetle** ile elle denetleyebilirsin. 5.6 veya daha eski bir sürümden geçerken bir kereye mahsus yeni paketi indirip `Kurulum.bat` dosyasını çalıştırman gerekir.
 
+## Video indirme
+
+5.8 sürümünden itibaren DS Downloader, YouTube dahil pek çok siteden video ve ses indirebilir. Bunun için açık kaynaklı [yt-dlp](https://github.com/yt-dlp/yt-dlp) ve [ffmpeg](https://ffmpeg.org) kullanılır.
+
+- **Video üzerinde düğme:** Fareyi bir videonun üzerine getir; sağ üstte **Videoyu indir** düğmesi çıkar. Kaliteyi seç: En iyi, 1080p, 720p veya Sadece ses (M4A).
+- **Eklentiden:** Eklenti penceresindeki **Bu sayfadaki videoyu indir** düğmesine bas.
+- **Uygulamadan:** YouTube gibi bir video sayfasının bağlantısını ana pencereye yapıştır ve İndir'e bas.
+- Görüntü ve ses ayrı geliyorsa otomatik olarak tek bir MP4 dosyasında birleştirilir. Video indirmeleri de duraklatılabilir, sürdürülebilir ve uygulama yeniden açıldığında kaldığı yerden devam eder.
+- **İlk kullanım:** yt-dlp ve ffmpeg ilk video indirmesinde bir kez, resmi GitHub sayfalarından indirilir (yaklaşık 115 MB) ve SHA-256 özetleriyle doğrulanır. yt-dlp, siteler değiştikçe çalışmaya devam etmesi için birkaç günde bir kendini günceller.
+- DRM korumalı içerik (Netflix, Disney+, Spotify, dijital TV platformları gibi) indirilemez. Oturum açma gerektiren veya yaş sınırlı videolar da şu an desteklenmez.
+
+Video indirirken sitelerin kullanım şartlarına ve telif haklarına uymak kullanıcının sorumluluğundadır. Örneğin YouTube'un kullanım şartları, YouTube'un sunduğu indirme seçenekleri dışında içerik indirilmesine izin vermez.
+
 ## Kullanım
 
 - **Manuel indirme:** Ana pencerede HTTP/HTTPS dosya bağlantısını yapıştır ve İndir'e bas.
@@ -145,7 +159,7 @@ Eklenti HTTP/HTTPS sayfalarında bağlantı keşfi ve indirme yakalama için gen
 
 ## Bilinen sınırlamalar ve destek
 
-- Oturum açma gerektiren, tek kullanımlık veya DRM korumalı bağlantılar desteklenmez. Normal HTTP/HTTPS dosya indirmeleri hedeflenir.
+- Oturum açma gerektiren, tek kullanımlık veya DRM korumalı bağlantılar ve videolar desteklenmez.
 - Firefox desteği mevcut değildir.
 - Windows ortamları, DPI ayarları ve ağ koşulları arasında farklı davranışlar oluşabilir. DS Downloader şu an **beta** aşamasındadır; otomatik testler gerçek Windows ve tarayıcı testinin yerini tutmaz.
 - Açılış sorunu yaşanırsa `Guvenli_Mod.bat` kullanılabilir. Hata günlükleri `%LOCALAPPDATA%\DSDownloaderV2` altında bulunur.

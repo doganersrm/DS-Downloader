@@ -48,6 +48,15 @@ def validate(msg):
         mime=msg.get('mime','')
         if isinstance(mime,str) and len(mime)<200: data['mime']=mime
         return data
+    if op=='video':
+        data={'op':'video','url':valid_url(msg.get('url'))}
+        media=msg.get('media',[])
+        if isinstance(media,list):data['media']=[valid_url(m) for m in media[:5] if isinstance(m,str)]
+        quality=msg.get('quality','best')
+        data['quality']=quality if quality in ('best','1080','720','audio') else 'best'
+        title=msg.get('title','')
+        if isinstance(title,str):data['title']=''.join(c for c in title if ord(c)>=32)[:300]
+        return data
     if op in ('commit','abort'):
         gid=msg.get('gid','')
         if isinstance(gid,str) and re.fullmatch('[0-9a-f]{16}',gid): return {'op':op,'gid':gid}

@@ -39,14 +39,25 @@ async function send(url, button) {
 }
 
 (async () => {
-  const s = await chrome.storage.local.get({ auto: true, overlay: true, minMB: 0 });
-  $('auto').checked = s.auto; $('overlay').checked = s.overlay; $('minMB').value = String(s.minMB);
+  const s = await chrome.storage.local.get({ auto: true, overlay: true, videoBar: true, minMB: 0 });
+  $('auto').checked = s.auto; $('overlay').checked = s.overlay; $('videoBar').checked = s.videoBar; $('minMB').value = String(s.minMB);
 })();
-for (const key of ['auto', 'overlay', 'minMB'])
+for (const key of ['auto', 'overlay', 'videoBar', 'minMB'])
   $(key).addEventListener('change', () => chrome.storage.local.set({ [key]: key === 'minMB' ? Number($(key).value) : $(key).checked }));
 
 $('send').onclick = () => send($('url').value.trim());
 $('url').addEventListener('keydown', e => { if (e.key === 'Enter') $('send').click(); });
+
+$('pageVideo').onclick = async () => {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!/^https?:/i.test(tab?.url || '')) { status('Bu sayfada video indirilemez.'); return; }
+    status('Aktarılıyor…');
+    const title = (tab.title || '').replace(/\s*[-–|]\s*YouTube$/i, '').trim();
+    const r = await chrome.runtime.sendMessage({ type: 'video', url: tab.url, tabId: tab.id, quality: 'best', media: [], title });
+    status(r?.duplicate ? (r.error || 'Bu video zaten listede.') : r?.ok ? 'Video kuyruğa eklendi.' : (r?.error || 'Aktarılamadı.'));
+  } catch (e) { status(e.message); }
+};
 
 $('scan').onclick = async () => {
   try {

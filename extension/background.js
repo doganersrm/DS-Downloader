@@ -41,12 +41,25 @@ chrome.webRequest?.onBeforeRequest.addListener(d=>{
  if(STREAM.test(d.url))rememberStream(d.tabId,d.url).catch(()=>{});
 },{urls:['http://*/*','https://*/*']});
 const videoInFlight=new Set();
+// Embedded YouTube players (also youtube-nocookie) -> the normal watch address.
+function canonicalVideo(url){
+ try{const u=new URL(url);const host=u.hostname.replace(/^(www|m)\./,'');
+  const m=u.pathname.match(/^\/embed\/([\w-]{6,})/);
+  if(m&&(host==='youtube.com'||host==='youtube-nocookie.com'))return 'https://www.youtube.com/watch?v='+m[1];
+ }catch{}
+ return url;
+}
 async function videoRequest(msg,sender){
- const url=msg.url;if(!eligible(url))throw Error('HTTP/HTTPS sayfası gerekli.');
+ if(!eligible(msg.url))throw Error('HTTP/HTTPS sayfası gerekli.');
+ const url=canonicalVideo(msg.url);
  const quality=['best','1080','720','audio'].includes(msg.quality)?msg.quality:'best';
  let streams=[];const tabId=sender?.tab?.id??msg.tabId;
  if(tabId>=0&&chrome.storage.session){await streamQueue;const key='streams:'+tabId;streams=(await chrome.storage.session.get({[key]:[]}))[key];}
- const media=[...(Array.isArray(msg.media)?msg.media:[]),...streams].filter(u=>eligible(u)&&u!==url);
+ // Extra sources, best first: embedded players found by the popup, the <video> file, playlists
+ // the tab loaded, and the page that embeds the player (when the request came from an iframe).
+ const frames=(Array.isArray(msg.frames)?msg.frames:[]).map(canonicalVideo);
+ const parent=sender?.frameId>0&&sender?.tab?.url?[sender.tab.url]:[];
+ const media=[...frames,...(Array.isArray(msg.media)?msg.media:[]),...streams,...parent].filter(u=>eligible(u)&&u!==url);
  const key=urlKey(url)+'#'+quality;
  if(videoInFlight.has(key))return {ok:false,duplicate:true,error:'Bu video zaten aktarılıyor.'};
  videoInFlight.add(key);inflight++;

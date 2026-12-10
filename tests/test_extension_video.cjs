@@ -38,5 +38,15 @@ const tick=()=>new Promise(r=>setTimeout(r,20));
   r=await t.message({type:'video',url:'chrome://settings'},{tab:{id:1}});assert.equal(r.ok,false);assert.equal(t.sent.length,3);
   // Unknown quality falls back to best.
   await t.message({type:'video',url:'https://site.example.com/w/3',quality:'4k'},{tab:{id:1}});assert.equal(t.sent[3].quality,'best');
-  console.log('5 extension video request checks passed');
+  // Embedded player (iframe): YouTube embed becomes the watch address; the embedding page is the last fallback.
+  t=setup();
+  await t.message({type:'video',url:'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1'},{frameId:4,tab:{id:3,url:'https://news.example.com/story'}});
+  assert.equal(t.sent[0].url,'https://www.youtube.com/watch?v=dQw4w9WgXcQ');assert.deepEqual(t.sent[0].media,['https://news.example.com/story']);
+  await t.message({type:'video',url:'https://player.vimeo.com/video/123'},{frameId:2,tab:{id:3,url:'https://blog.example.com/p'}});
+  assert.equal(t.sent[1].url,'https://player.vimeo.com/video/123');assert.deepEqual(t.sent[1].media,['https://blog.example.com/p']);
+  // Top-level request: no parent fallback. Popup: embedded frames come first among the extra sources.
+  await t.message({type:'video',url:'https://site.example.com/a'},{frameId:0,tab:{id:3,url:'https://site.example.com/a'}});assert.deepEqual(t.sent[2].media,[]);
+  await t.message({type:'video',url:'https://news.example.com/story',tabId:3,frames:['https://www.youtube.com/embed/abcdefghijk']},{});
+  assert.deepEqual(t.sent[3].media,['https://www.youtube.com/watch?v=abcdefghijk']);
+  console.log('8 extension video request checks passed');
 })().catch(e=>{console.error(e);process.exit(1)});

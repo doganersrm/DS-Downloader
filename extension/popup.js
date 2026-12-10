@@ -54,7 +54,14 @@ $('pageVideo').onclick = async () => {
     if (!/^https?:/i.test(tab?.url || '')) { status('Bu sayfada video indirilemez.'); return; }
     status('Aktarılıyor…');
     const title = (tab.title || '').replace(/\s*[-–|]\s*YouTube$/i, '').trim();
-    const r = await chrome.runtime.sendMessage({ type: 'video', url: tab.url, tabId: tab.id, quality: 'best', media: [], title });
+    // Embedded players: addresses of frames (other sites included) that contain a <video>.
+    let frames = [];
+    try {
+      const results = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true },
+        func: () => (window !== top && document.querySelector('video') ? location.href : null) });
+      frames = [...new Set(results.map(r => r.result).filter(u => /^https?:/i.test(u || '')))].slice(0, 3);
+    } catch { /* some frames cannot be scripted; the page address still works */ }
+    const r = await chrome.runtime.sendMessage({ type: 'video', url: tab.url, tabId: tab.id, quality: 'best', media: [], frames, title });
     status(r?.duplicate ? (r.error || 'Bu video zaten listede.') : r?.ok ? 'Video kuyruğa eklendi.' : (r?.error || 'Aktarılamadı.'));
   } catch (e) { status(e.message); }
 };

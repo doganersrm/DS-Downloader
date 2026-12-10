@@ -115,7 +115,7 @@ Otomatik denetimi **Ayarlar → Güncellemeler** bölümünden kapatabilir veya 
 
 5.8 sürümünden itibaren DS Downloader, YouTube dahil pek çok siteden video ve ses indirebilir. Bunun için açık kaynaklı [yt-dlp](https://github.com/yt-dlp/yt-dlp) ve [ffmpeg](https://ffmpeg.org) kullanılır.
 
-- **Video üzerinde düğme:** Fareyi bir videonun üzerine getir; sağ üstte **Videoyu indir** düğmesi çıkar. Kaliteyi seç: En iyi, 1080p, 720p veya Sadece ses (M4A).
+- **Video üzerinde düğme:** Fareyi bir videonun üzerine getir; sağ üstte **Videoyu indir** düğmesi çıkar. Başka sitelerden gömülmüş oynatıcılarda (örneğin bir haber sayfasındaki YouTube videosu) da çalışır. Kaliteyi seç: En iyi, 1080p, 720p veya Sadece ses (M4A).
 - **Eklentiden:** Eklenti penceresindeki **Bu sayfadaki videoyu indir** düğmesine bas.
 - **Uygulamadan:** YouTube gibi bir video sayfasının bağlantısını ana pencereye yapıştır ve İndir'e bas.
 - Görüntü ve ses ayrı geliyorsa otomatik olarak tek bir MP4 dosyasında birleştirilir. Video indirmeleri de duraklatılabilir, sürdürülebilir ve uygulama yeniden açıldığında kaldığı yerden devam eder.

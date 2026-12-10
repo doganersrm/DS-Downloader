@@ -119,7 +119,7 @@ Otomatik denetimi **Ayarlar → Güncellemeler** bölümünden kapatabilir veya 
 - **Eklentiden:** Eklenti penceresindeki **Bu sayfadaki videoyu indir** düğmesine bas.
 - **Uygulamadan:** YouTube gibi bir video sayfasının bağlantısını ana pencereye yapıştır ve İndir'e bas.
 - Görüntü ve ses ayrı geliyorsa otomatik olarak tek bir MP4 dosyasında birleştirilir. Video indirmeleri de duraklatılabilir, sürdürülebilir ve uygulama yeniden açıldığında kaldığı yerden devam eder.
-- **İlk kullanım:** yt-dlp ve ffmpeg ilk video indirmesinde bir kez, resmi GitHub sayfalarından indirilir (yaklaşık 115 MB) ve SHA-256 özetleriyle doğrulanır. yt-dlp, siteler değiştikçe çalışmaya devam etmesi için birkaç günde bir kendini günceller.
+- **İlk kullanım:** yt-dlp ve ffmpeg ilk video indirmesinde bir kez, resmi GitHub sayfalarından indirilir (yaklaşık 160 MB: yt-dlp, YouTube doğrulaması için Deno ve ffmpeg) ve SHA-256 özetleriyle doğrulanır. yt-dlp, siteler değiştikçe çalışmaya devam etmesi için birkaç günde bir kendini günceller.
 - DRM korumalı içerik (Netflix, Disney+, Spotify, dijital TV platformları gibi) indirilemez. Oturum açma gerektiren veya yaş sınırlı videolar da şu an desteklenmez.
 
 Video indirirken sitelerin kullanım şartlarına ve telif haklarına uymak kullanıcının sorumluluğundadır. Örneğin YouTube'un kullanım şartları, YouTube'un sunduğu indirme seçenekleri dışında içerik indirilmesine izin vermez.

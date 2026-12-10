@@ -312,6 +312,7 @@ def _icon_image(master,name,color,size):
         for a in (6,12,18):d.ellipse((*xy((a-1.4,10.6)),*xy((a+1.4,13.4))),fill=color)
     elif name=='download':line((12,3),(12,15),(7,10));line((12,15),(17,10));line((4,16),(4,21),(20,21),(20,16))
     elif name=='stop':line((6,6),(18,6),(18,18),(6,18),(6,6))
+    elif name=='trash':line((4,7),(20,7));line((9,7),(9,4),(15,4),(15,7));line((6,7),(7,20),(17,20),(18,7));line((10,11),(10,16));line((14,11),(14,16))
     elif name=='check':line((5,12),(10,17),(19,7))
     elif name=='paste':line((8,5),(5,5),(5,21),(19,21),(19,5),(16,5));line((8,3),(16,3),(16,8),(8,8),(8,3))
     return ImageTk.PhotoImage(im.resize((size,size),Image.Resampling.LANCZOS),master=master)
@@ -373,7 +374,7 @@ class App(tk.Tk):
         LOG.info('Tk initialized; safe mode=%s',SAFE_MODE)
         self._dpi_scale=max(1.0,min(2.0,self.winfo_fpixels('1i')/96)) if os.name=='nt' else 1.0
         self.title('DS Downloader'); self.geometry(f'{ui_scale(self,820)}x{ui_scale(self,540)}'); self.minsize(ui_scale(self,740),ui_scale(self,440)); self.samples=deque(maxlen=45); self.drag_origin=None; self.mini=None; self.hidden=False; self.mini_rows=None
-        self.tray=None;self.tray_ready=False;self._click_timer=None;self._last_click=0;self._mini_timer=None;self._mini_anim=None;self._context=None;self._mini_auto=False;self._mini_focus_timer=None;self._mini_focus_seen=False;self._recent_browser=[];self.filter='all';self.last_completed=None
+        self.tray=None;self.tray_ready=False;self._click_timer=None;self._last_click=0;self._mini_timer=None;self._mini_anim=None;self._context=None;self._mini_auto=False;self._mini_focus_timer=None;self._mini_focus_seen=False;self._recent_browser=[];self.filter='all';self.last_completed=None;self._balloon=None
         try:self.iconbitmap(str(RESOURCE/'assets/lightning.ico'))
         except tk.TclError:pass
         self.engine = Engine(); self.commands = queue.Queue(); self.events = queue.Queue()
@@ -530,6 +531,7 @@ class App(tk.Tk):
         self.toggle_btn=RoundedButton(bottom,text='Duraklat',icon='pause',command=self.toggle_selected);self.toggle_btn.pack(side='left')
         self.cancel_btn=RoundedButton(bottom,text='İptal',icon='stop',command=lambda:self.selected_action('cancel'),state='disabled');self.cancel_btn.pack(side='left',padx=4)
         RoundedButton(bottom,text='Klasör',icon='folder',command=self.open_default_folder).pack(side='left',padx=(0,4))
+        self.clean_btn=RoundedButton(bottom,text='Temizle',icon='trash',command=self.confirm_clean);self.clean_btn.pack(side='left',padx=(0,4))
         tk.Label(bottom,textvariable=self.status,bg=BG,fg=MUTED,anchor='e',font=('Segoe UI',9)).pack(side='right',fill='x',expand=True)
         detail=tk.Frame(main,bg=BG);detail.pack(side='bottom',fill='x',pady=(6,0))
         self.blocks_label=tk.Label(detail,text='',bg=BG,fg=MUTED,font=('Segoe UI',8),anchor='w');self.blocks_label.pack(side='left')
@@ -918,8 +920,24 @@ class App(tk.Tk):
         if manual:self.status.set('');self.show_window();self.show_update_notes()
         elif self.tray_ready and self._update_notified!=rel.version:
             self._update_notified=rel.version
-            try:self.tray.notify(f'DS Downloader {rel.label} hazır','Güncellemek için uygulamayı açıp Güncelle’ye bas.')
+            try:self._balloon=('update',);self.tray.notify(f'DS Downloader {rel.label} hazır','Güncellemek için tıkla.')
             except Exception:pass
+    def finished_items(self):
+        return [gid for gid,d in self.items.items() if d.get('status') in ('complete','error','removed') and gid not in self.pending_actions]
+    def confirm_clean(self):
+        gids=self.finished_items()
+        if not gids:self.notify('Temizle','Listede temizlenecek kayıt yok. Biten, hata veren ve iptal edilen indirmeler burada temizlenir.');return
+        done=sum(self.items[g].get('status')=='complete' for g in gids);other=len(gids)-done
+        parts=[f'{done} tamamlanan' if done else '',f'{other} hatalı veya iptal edilen' if other else '']
+        self.notify('Liste temizlensin mi?',' ve '.join(x for x in parts if x)+' kayıt listeden kaldırılacak.\n\nİndirilen dosyalar silinmez; devam eden indirmelere dokunulmaz.',confirm=lambda:self.clean(gids),confirm_text='Temizle')
+    def clean(self,gids):
+        if not gids or not self.ready:return
+        self.commands.put(('clear_finished',tuple(gids)));self.status.set(f'{len(gids)} kayıt temizleniyor…')
+    def balloon_clicked(self):
+        target,self._balloon=self._balloon,None
+        if not target:return
+        if target[0]=='file':self.open_item_folder(target[1])
+        elif target[0]=='update':self.show_window();self.show_update_notes()
     def dismiss_update(self):
         if not self.update_busy:self.update_banner.pack_forget()
     def show_update_notes(self):
@@ -987,6 +1005,7 @@ class App(tk.Tk):
                             if getattr(icon,'_skip_up',False):icon._skip_up=False
                             else:owner.events.put(('tray','click'))
                         elif code==0x205:owner.events.put(('tray','context'))
+                        elif code==0x405:owner.events.put(('tray','balloon'))  # NIN_BALLOONUSERCLICK
                         else:super()._on_notify(wparam,lparam)
                 self.tray=TrayIcon('DSDownloader',Image.open(RESOURCE/'assets/lightning.png'),'DS Downloader',menu)
                 # The Windows backend supports running its own message loop in a worker.
@@ -1064,6 +1083,18 @@ class App(tk.Tk):
                     try:
                         if cmd[0]=='add': self.engine.add(*cmd[1:]); self.events.put(('added',cmd[1]))
                         elif cmd[0]=='video': videos.add(cmd[1],cmd[2],cmd[3]); self.events.put(('added',cmd[1]))
+                        elif cmd[0]=='clear_finished':
+                            # Only finished rows; files on disk stay. Each id is re-checked here.
+                            states={**self.engine.snapshot(),**videos.snapshot()}
+                            for gid in cmd[1]:
+                                status=states.get(gid,{}).get('status')
+                                if status not in (None,'complete','error','removed'):continue
+                                if videos.owns(gid):videos.forget(gid)
+                                else:
+                                    try:self.engine.forget_result(gid)
+                                    except Exception:pass
+                                history.remove(gid)
+                            self.events.put(('cleaned',len(cmd[1])))
                         elif cmd[0]=='action':
                             action,gid=cmd[1:3];delete_path=cmd[3] if len(cmd)>3 else None
                             if videos.owns(gid):
@@ -1140,6 +1171,7 @@ class App(tk.Tk):
                     elif data=='context':
                         self.cancel_tray_click();x,y=self.winfo_pointerxy();self.show_context(x,y,tray=True)
                     elif data=='mini':self.show_mini()
+                    elif data=='balloon':self.balloon_clicked()
                     elif data=='show':self.show_window()
                     elif data=='exit':self.on_close()
                     elif data=='folder':self.open_default_folder()
@@ -1155,6 +1187,7 @@ class App(tk.Tk):
                         self.status.set('İşlem tamamlandı.')
                     self.show_detail();self.update_mini()
                 elif event=='duplicate': self.notify('Tekrarlanan indirme',data,'warning')
+                elif event=='cleaned':self.status.set(f'{data} kayıt temizlendi')
                 elif event=='update_found':self.on_update_found(*data)
                 elif event=='update_progress':
                     if self.update_busy:self.update_text.configure(text=f'Güncelleme indiriliyor… %{data:.0f}')
@@ -1187,8 +1220,12 @@ class App(tk.Tk):
         self.status.set(f'{active} aktif  ·  {len(items)} kayıt');self.update_mini()
         done={gid for gid,d in items.items() if d['status']=='complete'}
         if self.last_completed is not None and self.tray_ready:
-            for gid in done-self.last_completed:
-                try:self.tray.notify(filename(items[gid]),'İndirme tamamlandı')
+            new=[gid for gid in items if gid in done-self.last_completed]
+            if new:
+                # Clicking the notification opens the folder (with the file selected).
+                if len(new)==1:title,text,self._balloon=filename(items[new[0]]),'İndirme tamamlandı · Klasörü açmak için tıkla',('file',new[0])
+                else:title,text,self._balloon=f'{len(new)} indirme tamamlandı','Klasörü açmak için tıkla',('file',new[-1])
+                try:self.tray.notify(title,text)
                 except Exception:pass
         self.last_completed=done
         if not self.tree.selection() and visible:self.tree.selection_set(next(iter(visible)))

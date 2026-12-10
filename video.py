@@ -17,10 +17,14 @@ import updater
 from bridge import DATA, DuplicateDownload, atomic_json, url_key, valid_url
 
 TOOLS = DATA / 'tools'
+LOGS = DATA / 'video-logs'
 STATE = DATA / 'video-jobs.json'
 YTDLP_BASE = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/'
 FFMPEG_BASE = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/'
 FFMPEG_ZIP = 'ffmpeg-master-latest-win64-gpl-shared.zip'
+YTDLP_ZIP = 'yt-dlp_win.zip'
+DENO_BASE = 'https://github.com/denoland/deno/releases/latest/download/'
+DENO_ZIP = 'deno-x86_64-pc-windows-msvc.zip'
 MAX_TOOL = 300 * 1024 * 1024
 UPDATE_EVERY = 3 * 86400
 
@@ -70,13 +74,36 @@ def is_video_page(url):
     return u.path.lower().endswith(('.m3u8', '.mpd'))
 
 
+STEPS = [
+    ('Solving JS challenges', 'YouTube doğrulaması çözülüyor…'),
+    ('Extracting URL', 'Video bilgileri alınıyor…'),
+    ('Downloading webpage', 'Video bilgileri alınıyor…'),
+    ('Downloading player', 'Video bilgileri alınıyor…'),
+    ('Downloading m3u8 information', 'Video bilgileri alınıyor…'),
+    ('Downloading 1 format', 'İndirme başlıyor…'),
+    ('[Merger]', 'Görüntü ve ses birleştiriliyor…'),
+    ('[ExtractAudio]', 'Ses dosyası hazırlanıyor…'),
+    ('[Fixup', 'Dosya hazırlanıyor…'),
+    ('[VideoConvertor]', 'Dosya hazırlanıyor…'),
+]
+AFTER_DOWNLOAD = {'Görüntü ve ses birleştiriliyor…', 'Ses dosyası hazırlanıyor…', 'Dosya hazırlanıyor…'}
+
+
+def step_note(line):
+    for needle, text in STEPS:
+        if needle in line:
+            return text
+    return ''
+
+
 def friendly(message):
-    low = (message or '').lower()
+    """Turkish explanation; the original yt-dlp text follows it so the real cause stays visible."""
+    raw = re.sub(r'^ERROR:\s*(\[[^\]]+\]\s*)?', '', (message or '').strip())
+    low = raw.lower()
     for needle, text in FRIENDLY:
         if needle in low:
-            return text
-    message = re.sub(r'^ERROR:\s*(\[[^\]]+\]\s*)?', '', (message or '').strip())
-    return message[:300] or 'Video indirilemedi.'
+            return f'{text} ({raw[:160]})' if raw else text
+    return raw[:300] or 'Video indirilemedi.'
 
 
 def _num(text):
@@ -90,7 +117,14 @@ def _num(text):
 # yt-dlp and ffmpeg
 # ---------------------------------------------------------------------------
 class Tools:
-    """Finds yt-dlp/ffmpeg; on Windows installs them into the tools folder."""
+    """Finds yt-dlp, Deno and ffmpeg; on Windows installs and updates them in the tools folder.
+
+    yt-dlp uses its unpacked Windows build (yt-dlp_win.zip): the single-file
+    yt-dlp.exe unpacks itself to a temp folder on every start, which is slow
+    (and slower still while antivirus scans the files). Deno solves YouTube's
+    JavaScript challenges; without it yt-dlp falls back to a very slow built-in
+    interpreter, may miss formats and YouTube may throttle the download.
+    """
 
     def __init__(self, folder=TOOLS):
         self.folder = Path(folder)
@@ -98,16 +132,25 @@ class Tools:
         self.status = ''          # text shown on waiting cards while installing
         self.error = ''
         self.installing = False
+        self.next_ready = (self.folder / 'yt-dlp.next' / 'yt-dlp.exe').is_file()
 
     # Paths --------------------------------------------------------------
     def ytdlp(self):
-        exe = self.folder / 'yt-dlp.exe'
         if os.name == 'nt':
-            return [str(exe)] if exe.is_file() else None
+            for exe in (self.folder / 'yt-dlp' / 'yt-dlp.exe', self.folder / 'yt-dlp.exe'):  # unpacked, then 5.8.0 single file
+                if exe.is_file():
+                    return [str(exe)]
+            return None
         if os.getenv('DS_YTDLP'):
             return os.environ['DS_YTDLP'].split()
         found = shutil.which('yt-dlp')
         return [found] if found else None
+
+    def deno(self):
+        if os.name == 'nt':
+            exe = self.folder / 'deno' / 'deno.exe'
+            return str(exe) if exe.is_file() else None
+        return shutil.which('deno')
 
     def ffmpeg_dir(self):
         bin_dir = self.folder / 'ffmpeg' / 'bin'
@@ -117,6 +160,8 @@ class Tools:
         return str(Path(found).parent) if found else None
 
     def ready(self):
+        if os.name == 'nt':  # all three, in the current layout
+            return bool((self.folder / 'yt-dlp' / 'yt-dlp.exe').is_file() and self.deno() and self.ffmpeg_dir())
         return bool(self.ytdlp() and self.ffmpeg_dir())
 
     # Installation (Windows) ---------------------------------------------
@@ -142,29 +187,61 @@ class Tools:
             raise ToolError('yt-dlp ve ffmpeg bulunamadı. Bu sistemde PATH üzerine kurun.')
         opener = opener or updater._opener()
         self.folder.mkdir(parents=True, exist_ok=True)
-        if not (self.folder / 'yt-dlp.exe').is_file():
-            sums = self._sums(YTDLP_BASE + 'SHA2-256SUMS', opener)
-            self._fetch(YTDLP_BASE + 'yt-dlp.exe', self.folder / 'yt-dlp.exe', sums.get('yt-dlp.exe'), opener,
-                        'Video bileşenleri indiriliyor (yt-dlp, ilk kullanım)', 0, 20)
+        if not (self.folder / 'yt-dlp' / 'yt-dlp.exe').is_file():
+            self._install_ytdlp(self.folder / 'yt-dlp', opener, 'Video bileşenleri indiriliyor (yt-dlp, ilk kullanım)', 0, 15)
+            (self.folder / 'yt-dlp.exe').unlink(missing_ok=True)  # old single-file build
+        # Installs check the tools folder itself, not PATH: these are the copies the app runs on Windows.
+        if not (self.folder / 'deno' / 'deno.exe').is_file():
+            sums = self._sums(DENO_BASE + DENO_ZIP + '.sha256sum', opener, single=DENO_ZIP)
+            zip_path = self.folder / 'deno.zip'
+            self._fetch(DENO_BASE + DENO_ZIP, zip_path, sums.get(DENO_ZIP), opener,
+                        'Video bileşenleri indiriliyor (Deno, ilk kullanım)', 15, 40)
+            self.status = 'Video bileşenleri kuruluyor…'
+            self._extract(zip_path, self.folder / 'deno', lambda parts: parts == ['deno.exe'], need='deno.exe')
+            zip_path.unlink(missing_ok=True)
         if not (self.folder / 'ffmpeg' / 'bin' / 'ffmpeg.exe').is_file():
             for attempt in (1, 2):  # 'latest' assets and their sums are replaced together; retry a race once
                 sums = self._sums(FFMPEG_BASE + 'checksums.sha256', opener)
                 zip_path = self.folder / 'ffmpeg.zip'
                 try:
                     self._fetch(FFMPEG_BASE + FFMPEG_ZIP, zip_path, sums.get(FFMPEG_ZIP), opener,
-                                'Video bileşenleri indiriliyor (ffmpeg, ilk kullanım)', 20, 95)
+                                'Video bileşenleri indiriliyor (ffmpeg, ilk kullanım)', 40, 95)
                     break
                 except ToolError:
                     if attempt == 2:
                         raise
             self.status = 'Video bileşenleri kuruluyor…'
-            self._unpack_ffmpeg(zip_path)
+            # Only <root>/bin/<file>.exe|.dll, flattened into ffmpeg/bin.
+            self._extract(zip_path, self.folder / 'ffmpeg' / 'bin',
+                          lambda parts: len(parts) == 3 and parts[1] == 'bin' and parts[2].lower().endswith(('.exe', '.dll'))
+                          and parts[2].lower() != 'ffplay.exe', flatten=True, need='ffmpeg.exe')
             zip_path.unlink(missing_ok=True)
         (self.folder / 'last-update').write_text(str(time.time()))
 
-    def _sums(self, url, opener):
+    def _install_ytdlp(self, target, opener, label, start, end):
+        tag = self.latest_ytdlp(opener)
+        sums = self._sums(YTDLP_BASE + 'SHA2-256SUMS', opener)
+        zip_path = self.folder / 'yt-dlp_win.zip'
+        self._fetch(YTDLP_BASE + YTDLP_ZIP, zip_path, sums.get(YTDLP_ZIP), opener, label, start, end)
+        self._extract(zip_path, target, lambda parts: True, need='yt-dlp.exe')
+        zip_path.unlink(missing_ok=True)
+        (target / 'VERSION').write_text(tag)
+
+    def latest_ytdlp(self, opener):
+        """Tag of the newest yt-dlp release, from the redirect of /releases/latest."""
+        try:
+            with updater._get('https://github.com/yt-dlp/yt-dlp/releases/latest', opener, accept='text/html') as r:
+                tag = r.geturl().rstrip('/').rsplit('/', 1)[-1]
+            return tag if re.fullmatch(r'[\w.-]{4,40}', tag) else ''
+        except Exception:
+            return ''
+
+    def _sums(self, url, opener, single=None):
         with updater._get(url, opener, accept='application/octet-stream') as r:
             text = r.read(200_000).decode('utf-8', 'replace')
+        if single:  # one file's digest, in any layout (Deno publishes PowerShell Get-FileHash output)
+            m = re.search(r'\b[0-9a-fA-F]{64}\b', text)
+            return {single: m.group(0).lower()} if m else {}
         sums = {}
         for line in text.splitlines():
             parts = line.split()
@@ -192,29 +269,44 @@ class Tools:
         finally:
             part.unlink(missing_ok=True)
 
-    def _unpack_ffmpeg(self, zip_path):
-        dest = self.folder / 'ffmpeg' / 'bin'; tmp = self.folder / 'ffmpeg.new'
+    def _extract(self, zip_path, dest, keep, flatten=False, need=None):
+        """Unpack selected entries into dest (replaced atomically); nothing may land outside it."""
+        dest = Path(dest); tmp = dest.with_name(dest.name + '.tmp')
         shutil.rmtree(tmp, ignore_errors=True); tmp.mkdir(parents=True)
+        root = tmp.resolve()
         try:
             with zipfile.ZipFile(zip_path) as z:
                 for info in z.infolist():
-                    parts = info.filename.replace('\\', '/').split('/')
-                    # Only <root>/bin/<file>.exe|.dll; names are flattened, so nothing escapes tmp.
-                    if len(parts) == 3 and parts[1] == 'bin' and parts[2].lower().endswith(('.exe', '.dll')) \
-                            and re.fullmatch(r'[\w.+-]+', parts[2]):
-                        with z.open(info) as src, open(tmp / parts[2], 'wb') as out:
-                            shutil.copyfileobj(src, out)
+                    parts = [p for p in info.filename.replace('\\', '/').split('/') if p]
+                    if not parts or info.is_dir() or not keep(parts):
+                        continue
+                    if any(p in ('.', '..') or ':' in p for p in parts):
+                        raise ToolError('Video bileşeni paketinde geçersiz dosya yolu var.')
+                    out = (root / (parts[-1] if flatten else Path(*parts))).resolve()
+                    if root not in out.parents:
+                        raise ToolError('Video bileşeni paketinde geçersiz dosya yolu var.')
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    with z.open(info) as src, open(out, 'wb') as f:
+                        shutil.copyfileobj(src, f)
         except zipfile.BadZipFile:
-            raise ToolError('ffmpeg paketi bozuk.')
-        if not (tmp / 'ffmpeg.exe').is_file():
-            raise ToolError('ffmpeg paketinde ffmpeg.exe bulunamadı.')
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise ToolError('Video bileşeni paketi bozuk.')
+        if need and not (tmp / need).is_file():
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise ToolError(f'Video bileşeni paketinde {need} bulunamadı.')
         shutil.rmtree(dest, ignore_errors=True); dest.parent.mkdir(parents=True, exist_ok=True)
         os.replace(tmp, dest)
 
+    # Updates ---------------------------------------------------------------
     def update_ytdlp_async(self):
-        """yt-dlp must stay current: sites (YouTube above all) change often."""
-        exe = self.ytdlp(); stamp = self.folder / 'last-update'
-        if os.name != 'nt' or not exe:
+        """Keep yt-dlp current (sites, YouTube above all, change often).
+
+        The unpacked build cannot update itself, so the new release is
+        downloaded and verified into yt-dlp.next; apply_update() swaps it in
+        when no video is downloading.
+        """
+        stamp = self.folder / 'last-update'
+        if os.name != 'nt' or not (self.folder / 'yt-dlp' / 'yt-dlp.exe').is_file() or self.next_ready:
             return
         try:
             if time.time() - float(stamp.read_text()) < UPDATE_EVERY:
@@ -223,12 +315,39 @@ class Tools:
             pass
         def run():
             try:
-                subprocess.run(exe + ['-U'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                               timeout=180, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                opener = updater._opener(); tag = self.latest_ytdlp(opener)
+                try:
+                    installed = (self.folder / 'yt-dlp' / 'VERSION').read_text().strip()
+                except OSError:
+                    installed = ''
+                if tag and tag != installed:
+                    self._install_ytdlp(self.folder / 'yt-dlp.next', opener, 'yt-dlp güncelleniyor', 0, 100)
+                    self.next_ready = True
                 stamp.write_text(str(time.time()))
             except Exception:
-                pass
+                shutil.rmtree(self.folder / 'yt-dlp.next', ignore_errors=True)
+            finally:
+                self.status = ''
         threading.Thread(target=run, daemon=True, name='yt-dlp-update').start()
+
+    def apply_update(self):
+        """Swap in a downloaded yt-dlp; call only while no yt-dlp process runs."""
+        if not self.next_ready:
+            return False
+        current, nxt, old = self.folder / 'yt-dlp', self.folder / 'yt-dlp.next', self.folder / 'yt-dlp.old'
+        try:
+            shutil.rmtree(old, ignore_errors=True)
+            if current.exists():
+                os.replace(current, old)
+            os.replace(nxt, current)
+            shutil.rmtree(old, ignore_errors=True)
+            return True
+        except OSError:
+            if not current.exists() and old.exists():
+                os.replace(old, current)
+            return False
+        finally:
+            self.next_ready = (nxt / 'yt-dlp.exe').is_file()
 
 
 # ---------------------------------------------------------------------------
@@ -242,7 +361,7 @@ class Job:
         self.quality = kw.get('quality', 'best'); self.folder = kw['folder']; self.status = kw.get('status', 'waiting')
         self.title = kw.get('title', ''); self.path = kw.get('path', ''); self.planned = kw.get('planned', '')
         self.error = kw.get('error', ''); self.created = kw.get('created', time.time()); self.candidate = kw.get('candidate', 0)
-        self.proc = None; self.done = {}; self.total = {}; self.speed = 0.0; self.note = ''; self.log = []
+        self.proc = None; self.done = {}; self.total = {}; self.speed = 0.0; self.note = ''; self.log = []; self.errors = []
         self.stop_as = None  # status to set when a deliberately killed process exits
 
     def candidates(self):
@@ -336,6 +455,8 @@ class VideoManager:
     def tick(self):
         """Start queued jobs, collect finished ones. Called about once a second."""
         with self.lock:
+            if self.tools.next_ready and not any(j.proc is not None for j in self.jobs.values()):
+                self.tools.apply_update()  # new yt-dlp downloaded in the background
             waiting = [j for j in self.jobs.values() if j.status == 'waiting']
             if waiting and not self.tools.ready():
                 if os.name == 'nt' and not self.tools.error:
@@ -384,7 +505,8 @@ class VideoManager:
     # Internals -----------------------------------------------------------------
     def _command(self, job, target):
         cmd = list(self.tools.ytdlp()) + [
-            '--newline', '--progress', '--no-simulate', '--quiet', '--no-warnings', '--no-color', '--encoding', 'utf-8',
+            # Not --quiet: the [youtube]/[Merger] lines tell which step is running.
+            '--newline', '--progress', '--no-simulate', '--no-color', '--encoding', 'utf-8',
             '--print', 'before_dl:DSINFO|%(title)s|%(filename)s',
             '--print', 'after_move:DSFILE|%(filepath)s',
             '--progress-template', PROGRESS,
@@ -392,8 +514,11 @@ class VideoManager:
             '--fragment-retries', '10', '--concurrent-fragments', '4',
             '--ffmpeg-location', self.tools.ffmpeg_dir(),
             '-P', job.folder, '-o', '%(title).150B [%(id)s].%(ext)s',
-        ] + QUALITIES[job.quality] + ['--', target]
-        return cmd
+        ] + QUALITIES[job.quality]
+        deno = self.tools.deno()
+        if deno:  # fast, reliable YouTube challenge solving
+            cmd += ['--js-runtimes', 'deno:' + deno]
+        return cmd + ['--', target]
 
     def _start(self, job):
         targets = job.candidates()
@@ -433,10 +558,12 @@ class VideoManager:
                     job.path = line[7:]; job.note = ''
             else:
                 with self.lock:
-                    job.log = (job.log + [line])[-30:]
-                    if '[Merger]' in line or '[ExtractAudio]' in line or '[FixupM3u8]' in line:
-                        job.note = 'Görüntü ve ses birleştiriliyor…' if 'Merger' in line else 'Dosya hazırlanıyor…'
-                        job.speed = 0.0
+                    job.log = (job.log + [line])[-400:]
+                    note = step_note(line)
+                    if note:
+                        job.note = note
+                        if note in AFTER_DOWNLOAD:
+                            job.speed = 0.0
 
     def _finished(self, job):
         code = job.proc.returncode; job.proc = None; job.speed = 0.0; self._dirty = True
@@ -446,9 +573,27 @@ class VideoManager:
             job.path = job.path or job.planned
             job.status = 'complete'; job.note = ''; job.error = ''; return
         message = next((l for l in reversed(job.log) if l.startswith('ERROR')), job.log[-1] if job.log else '')
+        target = job.candidates()[job.candidate] if job.candidate < len(job.candidates()) else job.url
+        job.errors.append((target, message, sum(job.done.values())))
+        self._write_log(job, target, code)
         if not sum(job.done.values()) and job.candidate + 1 < len(job.candidates()):
             job.candidate += 1; job.status = 'waiting'; job.note = 'Başka bir video kaynağı deneniyor…'; return
-        job.status = 'error'; job.error = friendly(message); job.note = ''
+        # Report the attempt that got furthest; on a tie the page itself (first try), whose
+        # error is usually the meaningful one (stream links captured from the page often expire).
+        best = max(enumerate(job.errors), key=lambda e: (e[1][2], -e[0]))[1]
+        job.status = 'error'; job.error = friendly(best[1]); job.note = ''; job.errors = []
+
+    def _write_log(self, job, target, code):
+        """Full yt-dlp output of a failed attempt, for troubleshooting (no cookies or tokens are added by us)."""
+        try:
+            LOGS.mkdir(parents=True, exist_ok=True)
+            logs = sorted(LOGS.glob('*.txt'), key=lambda p: p.stat().st_mtime)
+            for old in logs[:-30]:
+                old.unlink(missing_ok=True)
+            head = f'{time.strftime("%Y-%m-%d %H:%M:%S")}  kod={code}  kalite={job.quality}\nkaynak: {target}\n\n'
+            (LOGS / f'{job.gid}-{job.candidate}.txt').write_text(head + '\n'.join(job.log), encoding='utf-8')
+        except OSError:
+            pass
 
     def _stop(self, job, status):
         proc = job.proc

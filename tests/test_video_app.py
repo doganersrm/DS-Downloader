@@ -37,6 +37,10 @@ try:
     assert d and d['status']=='complete',(d,result)
     assert d['dsKind']=='video' and Path(d['files'][0]['path']).is_file()
     info=a.describe(d);assert info['status']=='Tamamlandı' and info['name'].endswith('.mp4'),info
+    # Temizle removes the finished row through the real worker; the file stays.
+    path=Path(d['files'][0]['path']);a.clean(a.finished_items());end=time.time()+20
+    while gid in a.items and time.time()<end:a.update();time.sleep(.05)
+    assert gid not in a.items and path.is_file(),(gid in a.items,path)
     # Pasting a video page link in the app routes to yt-dlp, a file link to aria2.
     sent=[]
     a.commands.put=lambda c:sent.append(c[0])

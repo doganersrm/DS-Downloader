@@ -13,30 +13,57 @@ import video, updater
 from bridge import DuplicateDownload
 
 assert video.friendly('ERROR: [youtube] abc: Sign in to confirm you’re not a bot').startswith('Site oturum')
-assert video.friendly('ERROR: This video is DRM protected')=='Bu video DRM ile korunuyor; indirilemez.'
+assert video.friendly('ERROR: This video is DRM protected')=='Bu video DRM ile korunuyor; indirilemez. (This video is DRM protected)'
 assert video.friendly('ERROR: [generic] something odd')=='something odd'
 
-# Tools download: only verified files are kept, ffmpeg bin is extracted safely.
+# Tools download: only verified files are kept; packages are unpacked safely.
+def zipof(entries):
+    b=io.BytesIO()
+    with zipfile.ZipFile(b,'w') as z:
+        for name,data in entries.items():z.writestr(name,data)
+    return b.getvalue()
 def tools_check():
-    exe=b'MZ fake yt-dlp';zb=io.BytesIO()
-    with zipfile.ZipFile(zb,'w') as z:
-        z.writestr('ffmpeg-x/bin/ffmpeg.exe','MZ');z.writestr('ffmpeg-x/bin/avcodec-61.dll','x');z.writestr('ffmpeg-x/bin/../../evil.exe','x');z.writestr('ffmpeg-x/doc/readme.txt','x')
-    zdata=zb.getvalue()
-    files={'SHA2-256SUMS':f'{hashlib.sha256(exe).hexdigest()}  yt-dlp.exe\n'.encode(),'yt-dlp.exe':exe,
-           'checksums.sha256':f'{hashlib.sha256(zdata).hexdigest()}  {video.FFMPEG_ZIP}\n'.encode(),video.FFMPEG_ZIP:zdata}
+    yt=zipof({'yt-dlp.exe':'MZ yt','_internal/python314.dll':'x','_internal/yt_dlp/__init__.pyc':'x'})
+    deno=zipof({'deno.exe':'MZ deno'})
+    ff=zipof({'ffmpeg-x/bin/ffmpeg.exe':'MZ','ffmpeg-x/bin/avcodec-61.dll':'x','ffmpeg-x/bin/ffplay.exe':'x','ffmpeg-x/bin/../../evil.exe':'x','ffmpeg-x/doc/readme.txt':'x'})
+    sha=lambda d:hashlib.sha256(d).hexdigest()
+    files={'SHA2-256SUMS':f'{sha(b"other")}  yt-dlp.exe\n{sha(yt)}  yt-dlp_win.zip\n'.encode(),'yt-dlp_win.zip':yt,
+           video.DENO_ZIP+'.sha256sum':f'\r\nAlgorithm : SHA256\r\nHash      : {sha(deno).upper()}\r\nPath      : x\r\n'.encode(),video.DENO_ZIP:deno,
+           'checksums.sha256':f'{sha(ff)}  {video.FFMPEG_ZIP}\n'.encode(),video.FFMPEG_ZIP:ff}
+    tag={'v':'2026.12.01'}
     class R(io.BytesIO):
         def __init__(s,d,u):super().__init__(d);s.u=u;s.headers={'Content-Length':str(len(d))}
         def geturl(s):return s.u
     class Op:
-        def open(s,req,timeout=None):return R(files[req.full_url.rsplit('/',1)[1]],'https://release-assets.githubusercontent.com/x')
+        def open(s,req,timeout=None):
+            name=req.full_url.rsplit('/',1)[1]
+            if name=='latest':return R(b'<html>','https://github.com/yt-dlp/yt-dlp/releases/tag/'+tag['v'])
+            return R(files[name],'https://release-assets.githubusercontent.com/x')
     t=video.Tools(Path(_TEMP.name)/'tools-test');t.install(opener=Op())
-    assert (t.folder/'yt-dlp.exe').read_bytes()==exe and sorted(p.name for p in (t.folder/'ffmpeg'/'bin').iterdir())==['avcodec-61.dll','ffmpeg.exe']
-    assert not (t.folder/'evil.exe').exists() and not (t.folder/'ffmpeg.zip').exists()
-    t2=video.Tools(Path(_TEMP.name)/'tools-bad');files['yt-dlp.exe']=b'tampered'
+    f=t.folder
+    assert (f/'yt-dlp'/'yt-dlp.exe').read_bytes()==b'MZ yt' and (f/'yt-dlp'/'_internal'/'yt_dlp'/'__init__.pyc').is_file()
+    assert (f/'yt-dlp'/'VERSION').read_text()=='2026.12.01' and (f/'deno'/'deno.exe').read_bytes()==b'MZ deno'
+    assert sorted(p.name for p in (f/'ffmpeg'/'bin').iterdir())==['avcodec-61.dll','ffmpeg.exe']   # no ffplay, no escape
+    assert not (f/'evil.exe').exists() and not list(f.glob('*.zip')) and not list(f.glob('*.tmp'))
+    # Background update: new release unpacked beside the current one, swapped in later.
+    tag['v']='2026.12.09';yt2=zipof({'yt-dlp.exe':'MZ yt2','_internal/a':'x'});files['yt-dlp_win.zip']=yt2
+    files['SHA2-256SUMS']=f'{sha(yt2)}  yt-dlp_win.zip\n'.encode()
+    t._install_ytdlp(f/'yt-dlp.next',Op(),'',0,100);t.next_ready=True
+    assert t.apply_update() and (f/'yt-dlp'/'yt-dlp.exe').read_bytes()==b'MZ yt2' and (f/'yt-dlp'/'VERSION').read_text()=='2026.12.09'
+    assert not (f/'yt-dlp.next').exists() and not (f/'yt-dlp.old').exists() and not t.next_ready
+    # Tampered download is rejected and leaves nothing behind.
+    t2=video.Tools(Path(_TEMP.name)/'tools-bad');files['yt-dlp_win.zip']=b'tampered'
     try:t2.install(opener=Op());raise AssertionError('tampered tool accepted')
     except video.ToolError as e:assert 'SHA-256' in str(e)
-    assert not (t2.folder/'yt-dlp.exe').exists()
+    assert not (t2.folder/'yt-dlp').exists()
+    # Unsafe paths inside a package are refused.
+    bad=Path(_TEMP.name)/'bad.zip';bad.write_bytes(zipof({'../escape.exe':'x','yt-dlp.exe':'x'}))
+    try:t2._extract(bad,t2.folder/'x',lambda parts:True);raise AssertionError('zip-slip accepted')
+    except video.ToolError:pass
+    assert not (t2.folder.parent/'escape.exe').exists()
 tools_check()
+assert video.step_note('[youtube] [jsc:deno] Solving JS challenges using deno')=='YouTube doğrulaması çözülüyor…'
+assert video.step_note('[Merger] Merging formats into "a.mp4"')=='Görüntü ve ses birleştiriliyor…' and video.step_note('[download] 5%')==''
 
 if not (shutil.which('yt-dlp') or os.getenv('DS_YTDLP')) or not shutil.which('ffmpeg'):
     print('Video tool checks passed; yt-dlp/ffmpeg not installed, download tests skipped');sys.exit(0)
@@ -101,9 +128,13 @@ try:
     g=m.add(base+'/page.html',str(out/'fallback'),media=[base+'/master.m3u8?media'])
     d=until(m,g,lambda d:d['status'] in ('complete','error'));assert d['status']=='complete',d
 
+    # 4b) Page fails, captured stream link has expired (404): the page's error is reported, not the 404.
+    g=m.add(base+'/page.html?y',str(out/'expired'),media=[base+'/gone.m3u8'])
+    d=until(m,g,lambda d:d['status']=='error');assert 'Unsupported URL' in d['errorMessage'] and '404' not in d['errorMessage'],d['errorMessage']
     # 5) Nothing playable: friendly error, resumable from the card.
     g=m.add(base+'/page.html?x',str(out/'err'));d=until(m,g,lambda d:d['status']=='error')
-    assert d['errorMessage']=='Bu sayfada indirilebilir bir video bulunamadı.',d['errorMessage']
+    assert d['errorMessage'].startswith('Bu sayfada indirilebilir bir video bulunamadı. (Unsupported URL'),d['errorMessage']
+    assert list(video.LOGS.glob(g+'-*.txt')),'failure log written'
     m.action('resume',g);assert m.snapshot()[g]['status']=='waiting'
     m.close()
     print('Video: merge, pause/resume, restart resume, cancel cleanup, media fallback, errors and tool checks passed')

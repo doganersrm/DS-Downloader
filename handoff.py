@@ -25,7 +25,8 @@ def handle(msg,engine,history,folder,count,expires,videos=None):
     if op=='video':
         if videos is None: raise ValueError('Video indirme kullanılamıyor.')
         if time.time()>=expires: raise TimeoutError('İndirme isteğinin süresi doldu.')
-        try: gid=videos.add(msg['url'],folder,msg.get('quality','best'),msg.get('media',()),msg.get('title',''))
+        try: gid=videos.add(msg['url'],folder,msg.get('quality','best'),msg.get('media',()),msg.get('title',''),
+                            user_agent=msg.get('user_agent',''),referer=msg.get('referer',''),cookies=msg.get('cookies'))
         except DuplicateDownload as e:
             return {'ok':False,'duplicate':True,'gid':e.gid,'status':e.status,'error':str(e)}
         return {'ok':True,'gid':gid}

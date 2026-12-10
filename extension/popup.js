@@ -39,10 +39,10 @@ async function send(url, button) {
 }
 
 (async () => {
-  const s = await chrome.storage.local.get({ auto: true, overlay: true, videoBar: true, minMB: 0 });
-  $('auto').checked = s.auto; $('overlay').checked = s.overlay; $('videoBar').checked = s.videoBar; $('minMB').value = String(s.minMB);
+  const s = await chrome.storage.local.get({ auto: true, overlay: true, videoBar: true, sendCookies: true, minMB: 0 });
+  $('auto').checked = s.auto; $('overlay').checked = s.overlay; $('videoBar').checked = s.videoBar; $('sendCookies').checked = s.sendCookies; $('minMB').value = String(s.minMB);
 })();
-for (const key of ['auto', 'overlay', 'videoBar', 'minMB'])
+for (const key of ['auto', 'overlay', 'videoBar', 'sendCookies', 'minMB'])
   $(key).addEventListener('change', () => chrome.storage.local.set({ [key]: key === 'minMB' ? Number($(key).value) : $(key).checked }));
 
 $('send').onclick = () => send($('url').value.trim());

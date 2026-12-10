@@ -17,6 +17,9 @@ subprocess.run(['ffmpeg','-y','-f','lavfi','-i','testsrc2=size=640x360:rate=25',
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*a):pass
     def guess_type(self,path):return 'text/html; charset=utf-8' if path.endswith(('/abc','/small','.html')) else super().guess_type(path)
+    def end_headers(self):
+        if self.path.endswith('news.html'):self.send_header('Set-Cookie','sid=s3cret; Path=/; HttpOnly')   # the site's session
+        super().end_headers()
 servers=[]
 for d in (top,emb):
     s=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,directory=str(d)));threading.Thread(target=s.serve_forever,daemon=True).start();servers.append(s)
@@ -62,6 +65,10 @@ try:
     assert m['media']==[f'http://localhost:{ep}/clip.mp4',f'http://127.0.0.1:{tp}/'] and m['title']=='Gömülü klip',m
     assert frames==[f'http://localhost:{ep}/embed/abc'],frames
     shadow,small=sent[1],sent[2]
+    # Same identity as the browser: its User-Agent, the page as Referer, and the site's session cookie.
+    assert 'Chrome' in shadow['headers']['User-Agent'] and shadow['headers']['Referer']==f'http://127.0.0.1:{tp}/news.html',shadow['headers']
+    assert [(c['name'],c['value'],c['httpOnly']) for c in shadow['cookies']]==[('sid','s3cret',True)],shadow['cookies']
+    assert small['headers']['Referer']==f'http://127.0.0.1:{tp}/news.html'
     assert shadow['url']==f'http://127.0.0.1:{tp}/news.html' and shadow['media']==[f'http://localhost:{ep}/clip.mp4'],shadow
     assert small['url']==f'http://localhost:{ep}/embed/small' and small['media'][-1]==f'http://127.0.0.1:{tp}/news.html' and small['quality']=='best',small
     print('Real browser: embedded, shadow DOM and small players get the video bar; popup frame discovery passed')

@@ -32,6 +32,24 @@ def atomic_json(path, obj):
     finally:
         tmp.unlink(missing_ok=True)
 
+COOKIE_DOMAIN=re.compile(r'\.?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*')
+def valid_cookies(cookies):
+    """Browser cookies for a video request: bounded, and safe for a tab-separated cookie file."""
+    if not isinstance(cookies,list) or len(cookies)>150: raise ValueError('Çerez listesi geçersiz.')
+    clean=[]
+    for c in cookies:
+        if not isinstance(c,dict): raise ValueError('Çerez geçersiz.')
+        name,value,domain,path=(c.get(k) for k in ('name','value','domain','path'))
+        if not all(isinstance(x,str) for x in (name,value,domain,path)): raise ValueError('Çerez geçersiz.')
+        if not (0<len(name)<=256 and len(value)<=4096 and 0<len(domain)<=253 and path.startswith('/') and len(path)<=1024):
+            raise ValueError('Çerez geçersiz.')
+        if any(ord(ch)<32 or ord(ch)==127 for ch in name+value+path) or not COOKIE_DOMAIN.fullmatch(domain):
+            raise ValueError('Çerez geçersiz.')
+        expires=c.get('expires',0)
+        clean.append({'name':name,'value':value,'domain':domain.lower(),'path':path,'secure':bool(c.get('secure')),
+                      'httpOnly':bool(c.get('httpOnly')),'hostOnly':bool(c.get('hostOnly')),
+                      'expires':int(expires) if isinstance(expires,(int,float)) and 0<=expires<2**33 else 0})
+    return clean
 def validate(msg):
     if not isinstance(msg,dict): raise ValueError('Geçersiz mesaj.')
     op=msg.get('op')
@@ -56,6 +74,13 @@ def validate(msg):
         data['quality']=quality if quality in ('best','1080','720','audio') else 'best'
         title=msg.get('title','')
         if isinstance(title,str):data['title']=''.join(c for c in title if ord(c)>=32)[:300]
+        headers=msg.get('headers') or {}
+        if isinstance(headers,dict):
+            ua=headers.get('User-Agent')
+            if isinstance(ua,str) and 0<len(ua)<=512 and all(32<=ord(c)<127 for c in ua):data['user_agent']=ua
+            if headers.get('Referer'):data['referer']=valid_url(headers['Referer'])
+        cookies=msg.get('cookies')
+        if cookies is not None:data['cookies']=valid_cookies(cookies)
         return data
     if op in ('commit','abort'):
         gid=msg.get('gid','')

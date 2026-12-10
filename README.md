@@ -120,7 +120,7 @@ Otomatik denetimi **Ayarlar → Güncellemeler** bölümünden kapatabilir veya 
 - **Uygulamadan:** YouTube gibi bir video sayfasının bağlantısını ana pencereye yapıştır ve İndir'e bas.
 - Görüntü ve ses ayrı geliyorsa otomatik olarak tek bir MP4 dosyasında birleştirilir. Video indirmeleri de duraklatılabilir, sürdürülebilir ve uygulama yeniden açıldığında kaldığı yerden devam eder.
 - **İlk kullanım:** yt-dlp ve ffmpeg ilk video indirmesinde bir kez, resmi GitHub sayfalarından indirilir (yaklaşık 160 MB: yt-dlp, YouTube doğrulaması için Deno ve ffmpeg) ve SHA-256 özetleriyle doğrulanır. yt-dlp, siteler değiştikçe çalışmaya devam etmesi için birkaç günde bir kendini günceller.
-- DRM korumalı içerik (Netflix, Disney+, Spotify, dijital TV platformları gibi) indirilemez. Oturum açma gerektiren veya yaş sınırlı videolar da şu an desteklenmez.
+- DRM korumalı içerik (Netflix, Disney+, Spotify, dijital TV platformları gibi) indirilemez. Oturum açma gerektiren veya yaş sınırlı videolar, tarayıcıda o sitede oturumun açıksa ve **Oturum çerezlerini gönder** açıksa indirilebilir.
 
 Video indirirken sitelerin kullanım şartlarına ve telif haklarına uymak kullanıcının sorumluluğundadır. Örneğin YouTube'un kullanım şartları, YouTube'un sunduğu indirme seçenekleri dışında içerik indirilmesine izin vermez.
 
@@ -155,11 +155,11 @@ Sunucu HTTP Range isteklerini desteklediğinde motor dosyanın farklı byte aral
 | Yerel iletişim | Chrome / Edge Native Messaging |
 | EXE oluşturma | PyInstaller |
 
-Eklenti HTTP/HTTPS sayfalarında bağlantı keşfi ve indirme yakalama için geniş site izinleri ister. Tarayıcı çerezleri veya oturum kimlik bilgileri indirme motoruna aktarılmaz. Tarayıcıdaki indirme, masaüstü uygulaması işi kabul etmeden iptal edilmez; aktarım başarısız olursa eklenti tarayıcı indirmesini sürdürmeyi dener.
+Eklenti HTTP/HTTPS sayfalarında bağlantı keşfi ve indirme yakalama için geniş site izinleri ister. Normal dosya indirmelerinde tarayıcı çerezleri aktarılmaz. **Video indirmelerinde** uygulama, siteye tarayıcınla aynı şekilde görünmek için tarayıcının User-Agent bilgisini ve videonun bulunduğu sayfayı (Referer) gönderir. **Oturum çerezlerini gönder** ayarı açıkken (varsayılan) yalnızca o videonun kendi sitelerinin (sayfa, oynatıcı, video dosyası) çerezlerini de gönderir; diğer sitelerin çerezlerine dokunulmaz. Çerezler hiçbir yere kaydedilmez: sadece indirme sürerken bellekte ve geçici bir dosyada tutulur, indirme durunca silinir. Bu ayar eklenti penceresinden kapatılabilir. Tarayıcıdaki indirme, masaüstü uygulaması işi kabul etmeden iptal edilmez; aktarım başarısız olursa eklenti tarayıcı indirmesini sürdürmeyi dener.
 
 ## Bilinen sınırlamalar ve destek
 
-- Oturum açma gerektiren, tek kullanımlık veya DRM korumalı bağlantılar ve videolar desteklenmez.
+- Oturum açma gerektiren dosya bağlantıları, tek kullanımlık bağlantılar ve DRM korumalı içerik desteklenmez (oturum gerektiren videolar için yukarıdaki çerez ayarına bakın).
 - Firefox desteği mevcut değildir.
 - Windows ortamları, DPI ayarları ve ağ koşulları arasında farklı davranışlar oluşabilir. DS Downloader şu an **beta** aşamasındadır; otomatik testler gerçek Windows ve tarayıcı testinin yerini tutmaz.
 - Açılış sorunu yaşanırsa `Guvenli_Mod.bat` kullanılabilir. Hata günlükleri `%LOCALAPPDATA%\DSDownloaderV2` altında bulunur.

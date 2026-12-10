@@ -14,6 +14,18 @@ assert bridge.validate({'op':'video','url':'https://a.com/v','quality':'8k'})['q
 for bad in ({'op':'video','url':'file:///c:/x'},{'op':'video','url':'https://a.com','media':['ftp://x']}):
     try:bridge.validate(bad);raise AssertionError(bad)
     except ValueError:pass
+# Headers and cookies: validated, then passed through the inbox to the video manager unchanged.
+ck={'name':'sid','value':'v','domain':'.a.com','path':'/','secure':True,'httpOnly':True,'hostOnly':False,'expires':0}
+msg={'op':'video','url':'https://a.com/w','headers':{'User-Agent':'Mozilla/5.0 Test','Referer':'https://a.com/w'},'cookies':[ck]}
+v=bridge.validate(msg);assert v['user_agent']=='Mozilla/5.0 Test' and v['referer']=='https://a.com/w' and v['cookies']==[ck],v
+for bad in ({'User-Agent':'x\r\nX-Evil: 1'},{'Referer':'javascript:alert(1)'}):
+    try:assert 'user_agent' not in bridge.validate({**msg,'headers':bad,'cookies':[]})
+    except ValueError:pass
+import handoff,time as _t
+class FakeVideos:
+    def add(self,*a,**k):self.args=(a,k);return '00000000000000ab'
+fv=FakeVideos();r=handoff.handle(msg,None,None,'/tmp',4,_t.time()+10,fv)
+assert r=={'ok':True,'gid':'00000000000000ab'} and fv.args[1]=={'user_agent':'Mozilla/5.0 Test','referer':'https://a.com/w','cookies':[ck]},fv.args
 if not all(shutil.which(t) for t in ('aria2c','yt-dlp','ffmpeg')):print('Video message checks passed; tools missing, app test skipped');sys.exit(0)
 
 import app

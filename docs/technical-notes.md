@@ -9,7 +9,7 @@ Kompakt Windows indirme yöneticisi (Python/Tkinter + aria2 + Chrome/Edge Manife
 4. Eklentiyi açın. Test sonucu `Bağlı · 5.6.0` olmalıdır. Otomatik yakalamayı açın; önceki minimum boyut tercihi korunur (her dosya için Tümü seçin).
 5. Normal, oturum gerektirmeyen HTTP/HTTPS dosyası indirmeyi deneyin. Aktarım başarılı olduğunda sağ alttaki mini panel otomatik açılır.
 
-Eklenti mağazada yayımlanmadığından Chrome/Edge ilk kurulumda manuel onay ister. Çerezler, kimlik doğrulama bilgileri, DRM ve tek kullanımlık URL'ler desteklenmez. Tarayıcı indirmesi, uygulamada bekleyen iş oluşturulmadan iptal edilmez. Devralma başarısızsa eklenti tarayıcı indirmesini sürdürmeyi dener.
+Eklenti mağazada yayımlanmadığından Chrome/Edge ilk kurulumda manuel onay ister. Dosya indirmelerinde çerezler, kimlik doğrulama bilgileri, DRM ve tek kullanımlık URL'ler desteklenmez. Video indirmeleri (yt-dlp) tarayıcının User-Agent ve Referer bilgisini, ayar açıksa yalnızca videonun kendi sitelerinin çerezlerini kullanır; çerezler kalıcı olarak saklanmaz. Tarayıcı indirmesi, uygulamada bekleyen iş oluşturulmadan iptal edilmez. Devralma başarısızsa eklenti tarayıcı indirmesini sürdürmeyi dener.
 
 ## 5.6: Düzeltmeler
 - Başarılı kullanıcı iptalinde iş aria2 sonuç listesinden ve SQLite geçmişinden kaldırılır. Silme kutusu seçilmediyse kısmi dosya ve devam bilgisi korunur. Seçildiyse önce indirme durdurulur, dosya kimliği ve diğer işlerle çakışma kontrol edilir, iptal doğrulanır, dosya ile `.aria2` kontrol dosyası temizlenir. aria2'nin kontrol dosyasını yeniden oluşturması ve geçici dosya kilitleri için ek kontroller vardır. Doğrulama veya temizleme başarısızsa güvenlik nedeniyle kayıt/hata gösterilir; başka dosyalar otomatik silinmez.

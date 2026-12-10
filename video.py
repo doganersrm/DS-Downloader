@@ -18,6 +18,7 @@ from bridge import DATA, DuplicateDownload, atomic_json, url_key, valid_url
 
 TOOLS = DATA / 'tools'
 LOGS = DATA / 'video-logs'
+COOKIES = DATA / 'video-cookies'   # per-job cookie files, only while yt-dlp runs
 STATE = DATA / 'video-jobs.json'
 YTDLP_BASE = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/'
 FFMPEG_BASE = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/'
@@ -354,13 +355,16 @@ class Tools:
 # Jobs
 # ---------------------------------------------------------------------------
 class Job:
-    FIELDS = ('gid', 'url', 'media', 'quality', 'folder', 'status', 'title', 'path', 'planned', 'error', 'created', 'candidate')
+    # Saved to video-jobs.json. Cookies are deliberately not: they stay in memory only.
+    FIELDS = ('gid', 'url', 'media', 'quality', 'folder', 'status', 'title', 'path', 'planned', 'error', 'created', 'candidate',
+              'user_agent', 'referer')
 
     def __init__(self, **kw):
         self.gid = kw['gid']; self.url = kw['url']; self.media = list(kw.get('media') or [])
         self.quality = kw.get('quality', 'best'); self.folder = kw['folder']; self.status = kw.get('status', 'waiting')
         self.title = kw.get('title', ''); self.path = kw.get('path', ''); self.planned = kw.get('planned', '')
         self.error = kw.get('error', ''); self.created = kw.get('created', time.time()); self.candidate = kw.get('candidate', 0)
+        self.user_agent = kw.get('user_agent', ''); self.referer = kw.get('referer', ''); self.cookies = kw.get('cookies') or []
         self.proc = None; self.done = {}; self.total = {}; self.speed = 0.0; self.note = ''; self.log = []; self.errors = []
         self.stop_as = None  # status to set when a deliberately killed process exits
 
@@ -384,6 +388,7 @@ class VideoManager:
                 self.jobs[job.gid] = job
         except (OSError, ValueError, TypeError, KeyError):
             pass
+        shutil.rmtree(COOKIES, ignore_errors=True)  # left over only if the app crashed mid-download
         self.tools.update_ytdlp_async()
 
     # API used by the worker --------------------------------------------------
@@ -401,7 +406,7 @@ class VideoManager:
                 if job.status == 'complete' and job.path and Path(job.path).is_file():
                     raise DuplicateDownload(job.gid, 'complete')
 
-    def add(self, url, folder, quality='best', media=(), title=''):
+    def add(self, url, folder, quality='best', media=(), title='', user_agent='', referer='', cookies=None):
         valid_url(url)
         media = [valid_url(m) for m in media][:5]
         if quality not in QUALITIES:
@@ -413,7 +418,8 @@ class VideoManager:
             while gid in self.jobs:
                 gid = uuid.uuid4().hex[:16]
             self.jobs[gid] = Job(gid=gid, url=url, media=media, quality=quality, folder=str(Path(folder).resolve()),
-                                 title=(title or '')[:300])
+                                 title=(title or '')[:300], user_agent=user_agent or '', referer=referer or '',
+                                 cookies=list(cookies or []))
             self._dirty = True
         self.save()
         return gid
@@ -434,7 +440,7 @@ class VideoManager:
             elif action == 'cancel':
                 if job.status == 'active':
                     self._stop(job, 'removed')
-                job.status = 'removed'
+                job.status = 'removed'; job.cookies = []
                 if delete_path:
                     self._wait_stopped(job); self._delete_partial(job)
             elif action == 'clear':
@@ -518,6 +524,15 @@ class VideoManager:
         deno = self.tools.deno()
         if deno:  # fast, reliable YouTube challenge solving
             cmd += ['--js-runtimes', 'deno:' + deno]
+        # The browser's identity for this video: same User-Agent and Referer, and (if the user
+        # allowed it in the extension) the session cookies of the video's own sites.
+        if job.user_agent:
+            cmd += ['--add-headers', 'User-Agent:' + job.user_agent]
+        if job.referer:
+            cmd += ['--referer', job.referer]
+        cookie_file = self._write_cookies(job)
+        if cookie_file:
+            cmd += ['--cookies', str(cookie_file)]
         return cmd + ['--', target]
 
     def _start(self, job):
@@ -567,11 +582,12 @@ class VideoManager:
 
     def _finished(self, job):
         code = job.proc.returncode; job.proc = None; job.speed = 0.0; self._dirty = True
+        self._drop_cookie_file(job)
         if job.stop_as:
             job.status = job.stop_as; job.stop_as = None; job.note = ''; return
         if code == 0 and (job.path or job.planned):
             job.path = job.path or job.planned
-            job.status = 'complete'; job.note = ''; job.error = ''; return
+            job.status = 'complete'; job.note = ''; job.error = ''; job.cookies = []; return
         message = next((l for l in reversed(job.log) if l.startswith('ERROR')), job.log[-1] if job.log else '')
         target = job.candidates()[job.candidate] if job.candidate < len(job.candidates()) else job.url
         job.errors.append((target, message, sum(job.done.values())))
@@ -582,6 +598,38 @@ class VideoManager:
         # error is usually the meaningful one (stream links captured from the page often expire).
         best = max(enumerate(job.errors), key=lambda e: (e[1][2], -e[0]))[1]
         job.status = 'error'; job.error = friendly(best[1]); job.note = ''; job.errors = []
+
+    @staticmethod
+    def cookie_text(cookies):
+        """Netscape cookie file, the format yt-dlp reads (HttpOnly cookies carry the #HttpOnly_ prefix)."""
+        lines = ['# Netscape HTTP Cookie File', '# DS Downloader: deleted when the download stops']
+        for c in cookies:
+            domain = c['domain'] if not c.get('hostOnly') else c['domain'].lstrip('.')
+            sub = 'FALSE' if c.get('hostOnly') else 'TRUE'
+            if sub == 'TRUE' and not domain.startswith('.'):
+                domain = '.' + domain
+            prefix = '#HttpOnly_' if c.get('httpOnly') else ''
+            lines.append('\t'.join((prefix + domain, sub, c['path'], 'TRUE' if c.get('secure') else 'FALSE',
+                                     str(int(c.get('expires') or 0)), c['name'], c['value'])))
+        return '\n'.join(lines) + '\n'
+
+    def _write_cookies(self, job):
+        self._drop_cookie_file(job)
+        if not job.cookies:
+            return None
+        COOKIES.mkdir(parents=True, exist_ok=True)
+        path = COOKIES / f'{job.gid}.txt'
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(self.cookie_text(job.cookies))
+        return path
+
+    @staticmethod
+    def _drop_cookie_file(job):
+        try:
+            (COOKIES / f'{job.gid}.txt').unlink()
+        except OSError:
+            pass
 
     def _write_log(self, job, target, code):
         """Full yt-dlp output of a failed attempt, for troubleshooting (no cookies or tokens are added by us)."""
@@ -612,12 +660,14 @@ class VideoManager:
     def _wait_stopped(self, job):
         proc = job.proc
         if proc is None:
+            self._drop_cookie_file(job)
             return
         try:
             proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
             proc.kill(); proc.wait()
         job.proc = None
+        self._drop_cookie_file(job)
 
     def _delete_partial(self, job):
         """Remove this job's temporary files (.part, .ytdl, .fNNN.*); never a finished file."""

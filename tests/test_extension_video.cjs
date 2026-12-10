@@ -1,13 +1,13 @@
 // Background: stream playlists seen per tab become fallback sources for video requests.
 const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const source=fs.readFileSync(path.join(__dirname,'../extension/background.js'),'utf8');
-function setup(reply={ok:true,gid:'00000000000000aa'}){
+function setup(reply={ok:true,gid:'00000000000000aa'},local={},jar=[]){
   const sent=[],listeners={};const ev=n=>({addListener(f){(listeners[n]??=[]).push(f);}});
   const session={};
   const chrome={runtime:{getManifest:()=>({version:'5.8.0'}),reload(){},onInstalled:ev('i'),onMessage:ev('message'),onStartup:ev('s'),
     sendNativeMessage:async(h,m)=>{sent.push(JSON.parse(JSON.stringify(m)));await new Promise(r=>setTimeout(r,5));return reply;}},
-    storage:{local:{get:async d=>({...d}),set:async()=>{}},session:{get:async d=>{const k=Object.keys(d)[0];return {[k]:session[k]??d[k]};},set:async o=>Object.assign(session,o),remove:async k=>{delete session[k];}}},
-    webRequest:{onBeforeRequest:ev('web')},contextMenus:{onClicked:ev('c')},notifications:{create:async()=>{}},
+    storage:{local:{get:async d=>({...d,...local}),set:async()=>{}},session:{get:async d=>{const k=Object.keys(d)[0];return {[k]:session[k]??d[k]};},set:async o=>Object.assign(session,o),remove:async k=>{delete session[k];}}},
+    webRequest:{onBeforeRequest:ev('web')},cookies:{getAll:async q=>q.partitionKey?jar.filter(c=>c.partitioned&&q.url.includes(c.host)):jar.filter(c=>!c.partitioned&&q.url.includes(c.host))},contextMenus:{onClicked:ev('c')},notifications:{create:async()=>{}},
     downloads:{onCreated:ev('d'),onChanged:ev('dc')}};
   vm.runInContext(source,vm.createContext({chrome,URL,navigator:{userAgent:'Chrome'},setTimeout}));
   const web=d=>listeners.web[0](d);
@@ -24,7 +24,8 @@ const tick=()=>new Promise(r=>setTimeout(r,20));
   await tick();
   let r=await t.message({type:'video',url:'https://site.example.com/watch/1',quality:'720',media:['https://site.example.com/direct.mp4','blob:x'],title:'Bir video'},{tab:{id:7}});
   assert.equal(r.ok,true);
-  assert.deepEqual(t.sent[0],{op:'video',url:'https://site.example.com/watch/1',quality:'720',title:'Bir video',
+  const {headers:h0,cookies:c0,...first}=t.sent[0];assert.deepEqual(h0,{'User-Agent':'Chrome','Referer':'https://site.example.com/watch/1'});assert.deepEqual(c0,[]);
+  assert.deepEqual(first,{op:'video',url:'https://site.example.com/watch/1',quality:'720',title:'Bir video',
     media:['https://site.example.com/direct.mp4','https://cdn.example.com/d/manifest.mpd','https://cdn.example.com/v/master.m3u8?token=1']});
   // New page in the tab forgets old streams.
   t.web({tabId:7,type:'main_frame',url:'https://site.example.com/watch/2'});await tick();
@@ -48,5 +49,26 @@ const tick=()=>new Promise(r=>setTimeout(r,20));
   await t.message({type:'video',url:'https://site.example.com/a'},{frameId:0,tab:{id:3,url:'https://site.example.com/a'}});assert.deepEqual(t.sent[2].media,[]);
   await t.message({type:'video',url:'https://news.example.com/story',tabId:3,frames:['https://www.youtube.com/embed/abcdefghijk']},{});
   assert.deepEqual(t.sent[3].media,['https://www.youtube.com/watch?v=abcdefghijk']);
-  console.log('8 extension video request checks passed');
+  // Embedded player: Referer is the embedding page (what the browser sends).
+  assert.equal(t.sent[0].headers.Referer,'https://news.example.com/story');assert.equal(t.sent[2].headers.Referer,'https://site.example.com/a');
+  // Cookies: on by default, only for the video's own sites (page, player, media), partitioned ones included.
+  const jar=[
+    {host:'video.example.com',name:'sid',value:'abc',domain:'.video.example.com',path:'/',secure:true,httpOnly:true,hostOnly:false,session:false,expirationDate:1999999999.7},
+    {host:'video.example.com',name:'pref',value:'1',domain:'video.example.com',path:'/',secure:false,httpOnly:false,hostOnly:true,session:true},
+    {host:'cdn.example.com',name:'tok',value:'t',domain:'cdn.example.com',path:'/',secure:true,httpOnly:false,hostOnly:true,session:true,partitioned:true},
+    {host:'bank.example.org',name:'bank',value:'SECRET',domain:'bank.example.org',path:'/',secure:true,httpOnly:true,hostOnly:true,session:true}];
+  t=setup(undefined,{},jar);
+  await t.message({type:'video',url:'https://video.example.com/w/9',media:['https://cdn.example.com/a.mp4']},{frameId:0,tab:{id:5,url:'https://video.example.com/w/9'}});
+  const sentCookies=t.sent[0].cookies.map(c=>c.name).sort();assert.deepEqual(sentCookies,['pref','sid','tok']);
+  assert.ok(!JSON.stringify(t.sent[0]).includes('SECRET'));
+  assert.deepEqual(t.sent[0].cookies.find(c=>c.name==='sid'),{name:'sid',value:'abc',domain:'.video.example.com',path:'/',secure:true,httpOnly:true,hostOnly:false,expires:1999999999});
+  assert.equal(t.sent[0].cookies.find(c=>c.name==='pref').expires,0);
+  // Turned off in the popup: no cookies at all, headers still sent.
+  t=setup(undefined,{sendCookies:false},jar);
+  await t.message({type:'video',url:'https://video.example.com/w/9'},{tab:{id:5,url:'https://video.example.com/w/9'}});
+  assert.equal(t.sent[0].cookies,undefined);assert.equal(t.sent[0].headers['User-Agent'],'Chrome');
+  // Size bound: never more than 150 cookies.
+  t=setup(undefined,{},Array.from({length:400},(_,i)=>({host:'big.example.com',name:'c'+i,value:'v',domain:'big.example.com',path:'/',secure:false,httpOnly:false,hostOnly:true,session:true})));
+  await t.message({type:'video',url:'https://big.example.com/v'},{tab:{id:6,url:'https://big.example.com/v'}});assert.equal(t.sent[0].cookies.length,150);
+  console.log('12 extension video request checks passed');
 })().catch(e=>{console.error(e);process.exit(1)});

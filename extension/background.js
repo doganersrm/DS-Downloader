@@ -1,5 +1,5 @@
 const HOST='com.ds.downloader';
-const DEFAULTS={auto:true,overlay:true,videoBar:true,minMB:0};
+const DEFAULTS={auto:true,overlay:true,videoBar:true,sendCookies:true,minMB:0};
 function eligible(s){try {const u=new URL(s);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password;}catch{return false;}}
 // After an app update the extension folder holds newer files; reload once to pick them up.
 // Never reload while a takeover is in flight: the browser download would be left paused.
@@ -41,6 +41,25 @@ chrome.webRequest?.onBeforeRequest.addListener(d=>{
  if(STREAM.test(d.url))rememberStream(d.tabId,d.url).catch(()=>{});
 },{urls:['http://*/*','https://*/*']});
 const videoInFlight=new Set();
+// Session cookies for the sites of this video only (page, player, media), sent when the user
+// turned "Oturum çerezlerini gönder" on. Bounded to fit a native message.
+async function collectCookies(urls){
+ if(!chrome.cookies)return [];
+ const out=new Map();let size=0;
+ for(const url of [...new Set(urls)].slice(0,6)){
+  let found=[];
+  try{found=await chrome.cookies.getAll({url});}catch{}
+  try{found=found.concat(await chrome.cookies.getAll({url,partitionKey:{}}));}catch{}   // partitioned (embedded players)
+  for(const c of found){
+   const key=c.domain+'|'+c.path+'|'+c.name;
+   if(out.has(key)||c.value.length>4096||c.name.length>256)continue;
+   size+=c.name.length+c.value.length+c.domain.length+c.path.length+60;
+   if(out.size>=150||size>30000)return [...out.values()];
+   out.set(key,{name:c.name,value:c.value,domain:c.domain,path:c.path,secure:c.secure,httpOnly:c.httpOnly,hostOnly:c.hostOnly,expires:c.session?0:Math.floor(c.expirationDate||0)});
+  }
+ }
+ return [...out.values()];
+}
 // Embedded YouTube players (also youtube-nocookie) -> the normal watch address.
 function canonicalVideo(url){
  try{const u=new URL(url);const host=u.hostname.replace(/^(www|m)\./,'');
@@ -64,7 +83,13 @@ async function videoRequest(msg,sender){
  if(videoInFlight.has(key))return {ok:false,duplicate:true,error:'Bu video zaten aktarılıyor.'};
  videoInFlight.add(key);inflight++;
  try{
-  const r=await native({op:'video',url,quality,media:[...new Set(media)].slice(0,5),title:String(msg.title||'').slice(0,300)});
+  const sources=[...new Set(media)].slice(0,5);
+  // Same identity as the browser: its User-Agent, and the page that shows the video as Referer.
+  const page=eligible(sender?.tab?.url)?sender.tab.url:url;
+  const headers={'User-Agent':navigator.userAgent,'Referer':page};
+  const {sendCookies}=await chrome.storage.local.get({sendCookies:true});
+  const cookies=sendCookies?await collectCookies([url,page,...sources]):undefined;
+  const r=await native({op:'video',url,quality,media:sources,title:String(msg.title||'').slice(0,300),headers,...(cookies?{cookies}:{})});
   await report(r.duplicate?r.error:'Video kuyruğa eklendi.');
   if(r.duplicate)await notify(r.error);
   return r;

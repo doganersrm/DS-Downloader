@@ -63,6 +63,9 @@ def tools_check():
     assert not (t2.folder.parent/'escape.exe').exists()
 tools_check()
 assert video.step_note('[youtube] [jsc:deno] Solving JS challenges using deno')=='YouTube doğrulaması çözülüyor…'
+text=video.VideoManager.cookie_text([{'name':'a','value':'1','domain':'.example.com','path':'/','secure':True,'httpOnly':False,'hostOnly':False,'expires':1999999999},
+                                     {'name':'b','value':'2','domain':'www.example.com','path':'/v','secure':False,'httpOnly':True,'hostOnly':True,'expires':0}])
+assert text.splitlines()[2:]==['.example.com\tTRUE\t/\tTRUE\t1999999999\ta\t1','#HttpOnly_www.example.com\tFALSE\t/v\tFALSE\t0\tb\t2'],text
 assert video.step_note('[Merger] Merging formats into "a.mp4"')=='Görüntü ve ses birleştiriliyor…' and video.step_note('[download] 5%')==''
 
 if not (shutil.which('yt-dlp') or os.getenv('DS_YTDLP')) or not shutil.which('ffmpeg'):
@@ -74,9 +77,17 @@ run('ffmpeg','-y','-f','lavfi','-i','testsrc=size=640x360:rate=25','-t','16','-c
 run('ffmpeg','-y','-f','lavfi','-i','sine=frequency=440','-t','16','-c:a','aac','-hls_time','2','-hls_playlist_type','vod','-hls_segment_filename',str(www/'a'/'s%03d.ts'),str(www/'a'/'index.m3u8'))
 (www/'master.m3u8').write_text('#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="tr",DEFAULT=YES,AUTOSELECT=YES,URI="a/index.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1600000,RESOLUTION=640x360,CODECS="avc1.64001e,mp4a.40.2",AUDIO="aud"\nv/index.m3u8\n')
 (www/'page.html').write_text('<html><body><p>no video here</p></body></html>')
-delay={'s':0.0}
+delay={'s':0.0};REF={'url':''}
 class Slow(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*a):pass
+    def send_head(self):
+        # /private/...: like a site that serves its player only to its own visitors.
+        if self.path.startswith('/private/'):
+            h=self.headers
+            if not ('sid=s3cret' in (h.get('Cookie') or '') and h.get('User-Agent')=='DS-Test-UA/1.0' and (h.get('Referer') or '').startswith(REF['url'])):
+                self.send_error(403);return None
+            self.path=self.path[len('/private'):]
+        return super().send_head()
     def copyfile(self,src,dst):
         while chunk:=src.read(16384):
             dst.write(chunk);time.sleep(delay['s'])
@@ -84,7 +95,7 @@ class Slow(http.server.SimpleHTTPRequestHandler):
         try:super().handle()
         except (BrokenPipeError,ConnectionResetError):pass
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Slow,directory=str(www)))
-threading.Thread(target=srv.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{srv.server_port}'
+threading.Thread(target=srv.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{srv.server_port}';REF['url']=base+'/article'
 out=root/'out';state=root/'jobs.json'
 
 def until(m,gid,cond,t=60):
@@ -135,7 +146,21 @@ try:
     g=m.add(base+'/page.html?x',str(out/'err'));d=until(m,g,lambda d:d['status']=='error')
     assert d['errorMessage'].startswith('Bu sayfada indirilebilir bir video bulunamadı. (Unsupported URL'),d['errorMessage']
     assert list(video.LOGS.glob(g+'-*.txt')),'failure log written'
-    m.action('resume',g);assert m.snapshot()[g]['status']=='waiting'
+    m.action('resume',g);assert m.snapshot()[g]['status']=='waiting';m.action('clear',g)
+
+    # 6) Site that checks the browser's cookie, User-Agent and Referer.
+    g=m.add(base+'/private/master.m3u8',str(out/'private-no'));d=until(m,g,lambda d:d['status']=='error')
+    assert '403' in d['errorMessage'],d['errorMessage']
+    cookie={'name':'sid','value':'s3cret','domain':'127.0.0.1','path':'/','secure':False,'httpOnly':True,'hostOnly':True,'expires':0}
+    delay['s']=0.02
+    g=m.add(base+'/private/master.m3u8?ok',str(out/'private'),user_agent='DS-Test-UA/1.0',referer=base+'/article',cookies=[cookie])
+    until(m,g,lambda d:d['status']=='active' and int(d['completedLength'])>0)
+    assert (video.COOKIES/f'{g}.txt').is_file()                           # exists only while yt-dlp runs
+    assert 's3cret' not in state.read_text()                               # never saved with the job list
+    delay['s']=0.0;d=until(m,g,lambda d:d['status'] in ('complete','error'));assert d['status']=='complete',d
+    assert sorted(streams(d['files'][0]['path']))==['audio','video']
+    assert not (video.COOKIES/f'{g}.txt').exists() and m.jobs[g].cookies==[] and 's3cret' not in state.read_text()
+    saved=json.loads(state.read_text());assert any(j['user_agent']=='DS-Test-UA/1.0' and j['referer']==base+'/article' for j in saved)
     m.close()
     print('Video: merge, pause/resume, restart resume, cancel cleanup, media fallback, errors and tool checks passed')
 finally:

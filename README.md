@@ -120,6 +120,9 @@ Otomatik denetimi **Ayarlar → Güncellemeler** bölümünden kapatabilir veya 
 - **Uygulamadan:** YouTube gibi bir video sayfasının bağlantısını ana pencereye yapıştır ve İndir'e bas.
 - Görüntü ve ses ayrı geliyorsa otomatik olarak tek bir MP4 dosyasında birleştirilir. Video indirmeleri de duraklatılabilir, sürdürülebilir ve uygulama yeniden açıldığında kaldığı yerden devam eder.
 - **İlk kullanım:** yt-dlp ve ffmpeg ilk video indirmesinde bir kez, resmi GitHub sayfalarından indirilir (yaklaşık 160 MB: yt-dlp, YouTube doğrulaması için Deno ve ffmpeg) ve SHA-256 özetleriyle doğrulanır. yt-dlp, siteler değiştikçe çalışmaya devam etmesi için birkaç günde bir kendini günceller.
+- İndirme başarısız olursa kartta anlaşılır bir mesaj çıkar ve hata türü ayırt edilir: normal erişim reddi (403), bağlantının süresinin dolması, oturum gerektirmesi ya da **Cloudflare doğrulaması**. Cloudflare doğrulaması isteyen bir video otomatik indirilemez; bu durumda uygulama videoyu tarayıcıda açmanı söyler. DS Downloader bu tür site korumalarını aşmaya çalışmaz.
+- Zaten indirebildiğin dosyalar için eklenti penceresindeki dosya listesinde **Tarayıcıyla indir** seçeneği vardır; dosyayı tarayıcının kendi indirme yöneticisine verir.
+- **Gelişmiş tanılama:** Ayarlar bölümünden açılır. Açıkken sorun giderme kayıtları `%LOCALAPPDATA%\\DSDownloaderV2\\video-logs` klasörüne yazılır (Ayarlar → Kayıt klasörü). Bu kayıtlara oturum bilgileri — çerezler, kimlik başlıkları, bağlantı içindeki jetonlar — hiçbir zaman yazılmaz.
 - DRM korumalı içerik (Netflix, Disney+, Spotify, dijital TV platformları gibi) indirilemez. Oturum açma gerektiren veya yaş sınırlı videolar, tarayıcıda o sitede oturumun açıksa ve **Oturum çerezlerini gönder** açıksa indirilebilir.
 
 Video indirirken sitelerin kullanım şartlarına ve telif haklarına uymak kullanıcının sorumluluğundadır. Örneğin YouTube'un kullanım şartları, YouTube'un sunduğu indirme seçenekleri dışında içerik indirilmesine izin vermez.

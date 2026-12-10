@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import updater
+import diagnostics
 from bridge import DATA, DuplicateDownload, atomic_json, url_key, valid_url
 
 TOOLS = DATA / 'tools'
@@ -39,20 +40,6 @@ QUALITY_LABELS = {'best': 'En iyi kalite', '1080': '1080p', '720': '720p', 'audi
 
 PROGRESS = ('download:DSPROG|%(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|'
             '%(progress.total_bytes_estimate)s|%(progress.speed)s|%(info.format_id)s')
-
-FRIENDLY = [
-    ('drm', 'Bu video DRM ile korunuyor; indirilemez.'),
-    ('sign in to confirm', 'Site oturum açmanızı veya bot doğrulaması istiyor; bu video şu an indirilemiyor.'),
-    ('private video', 'Bu video gizli.'),
-    ('video unavailable', 'Video kullanılamıyor veya kaldırılmış.'),
-    ('members-only', 'Bu video yalnızca kanal üyelerine açık.'),
-    ('http error 403', 'Sunucu erişimi reddetti (403). Bir süre sonra yeniden deneyin.'),
-    ('http error 404', 'Video bulunamadı (404).'),
-    ('unsupported url', 'Bu sayfada indirilebilir bir video bulunamadı.'),
-    ('requested format is not available', 'Seçilen kalite bu video için yok. Başka bir kalite deneyin.'),
-    ('ffmpeg', 'Görüntü ve ses birleştirilemedi (ffmpeg).'),
-]
-
 
 class ToolError(Exception):
     pass
@@ -98,13 +85,8 @@ def step_note(line):
 
 
 def friendly(message):
-    """Turkish explanation; the original yt-dlp text follows it so the real cause stays visible."""
-    raw = re.sub(r'^ERROR:\s*(\[[^\]]+\]\s*)?', '', (message or '').strip())
-    low = raw.lower()
-    for needle, text in FRIENDLY:
-        if needle in low:
-            return f'{text} ({raw[:160]})' if raw else text
-    return raw[:300] or 'Video indirilemedi.'
+    """One-line Turkish message for a single yt-dlp error line."""
+    return diagnostics.classify([message])[2]
 
 
 def _num(text):
@@ -357,7 +339,7 @@ class Tools:
 class Job:
     # Saved to video-jobs.json. Cookies are deliberately not: they stay in memory only.
     FIELDS = ('gid', 'url', 'media', 'quality', 'folder', 'status', 'title', 'path', 'planned', 'error', 'created', 'candidate',
-              'user_agent', 'referer')
+              'user_agent', 'referer', 'error_kind')
 
     def __init__(self, **kw):
         self.gid = kw['gid']; self.url = kw['url']; self.media = list(kw.get('media') or [])
@@ -365,6 +347,7 @@ class Job:
         self.title = kw.get('title', ''); self.path = kw.get('path', ''); self.planned = kw.get('planned', '')
         self.error = kw.get('error', ''); self.created = kw.get('created', time.time()); self.candidate = kw.get('candidate', 0)
         self.user_agent = kw.get('user_agent', ''); self.referer = kw.get('referer', ''); self.cookies = kw.get('cookies') or []
+        self.error_kind = kw.get('error_kind', '')
         self.proc = None; self.done = {}; self.total = {}; self.speed = 0.0; self.note = ''; self.log = []; self.errors = []
         self.stop_as = None  # status to set when a deliberately killed process exits
 
@@ -377,7 +360,7 @@ class Job:
 
 class VideoManager:
     def __init__(self, tools=None, state=STATE, parallel=2):
-        self.tools = tools or Tools(); self.state_path = Path(state); self.parallel = parallel
+        self.tools = tools or Tools(); self.diagnostics = False; self.state_path = Path(state); self.parallel = parallel
         self.jobs = {}; self.lock = threading.RLock(); self._dirty = False
         try:
             for raw in json.loads(self.state_path.read_text(encoding='utf-8')):
@@ -436,7 +419,7 @@ class VideoManager:
                     job.status = 'paused'
             elif action == 'resume':
                 if job.status in ('paused', 'error'):
-                    job.status = 'waiting'; job.error = ''; job.candidate = 0
+                    job.status = 'waiting'; job.error = ''; job.error_kind = ''; job.candidate = 0
             elif action == 'cancel':
                 if job.status == 'active':
                     self._stop(job, 'removed')
@@ -588,16 +571,16 @@ class VideoManager:
         if code == 0 and (job.path or job.planned):
             job.path = job.path or job.planned
             job.status = 'complete'; job.note = ''; job.error = ''; job.cookies = []; return
-        message = next((l for l in reversed(job.log) if l.startswith('ERROR')), job.log[-1] if job.log else '')
         target = job.candidates()[job.candidate] if job.candidate < len(job.candidates()) else job.url
-        job.errors.append((target, message, sum(job.done.values())))
+        job.errors.append((target, list(job.log), sum(job.done.values())))
         self._write_log(job, target, code)
         if not sum(job.done.values()) and job.candidate + 1 < len(job.candidates()):
             job.candidate += 1; job.status = 'waiting'; job.note = 'Başka bir video kaynağı deneniyor…'; return
         # Report the attempt that got furthest; on a tie the page itself (first try), whose
         # error is usually the meaningful one (stream links captured from the page often expire).
         best = max(enumerate(job.errors), key=lambda e: (e[1][2], -e[0]))[1]
-        job.status = 'error'; job.error = friendly(best[1]); job.note = ''; job.errors = []
+        kind, _stage, msg = diagnostics.classify(best[1])
+        job.status = 'error'; job.error = msg; job.error_kind = kind; job.note = ''; job.errors = []
 
     @staticmethod
     def cookie_text(cookies):
@@ -632,16 +615,47 @@ class VideoManager:
             pass
 
     def _write_log(self, job, target, code):
-        """Full yt-dlp output of a failed attempt, for troubleshooting (no cookies or tokens are added by us)."""
+        """Scrubbed yt-dlp output of a failed attempt, for troubleshooting.
+
+        Cookie, authorization and query-token values are redacted so no session
+        secret is ever written to disk. In diagnostics mode a read-only header
+        probe is appended in the background.
+        """
         try:
             LOGS.mkdir(parents=True, exist_ok=True)
             logs = sorted(LOGS.glob('*.txt'), key=lambda p: p.stat().st_mtime)
             for old in logs[:-30]:
                 old.unlink(missing_ok=True)
-            head = f'{time.strftime("%Y-%m-%d %H:%M:%S")}  kod={code}  kalite={job.quality}\nkaynak: {target}\n\n'
-            (LOGS / f'{job.gid}-{job.candidate}.txt').write_text(head + '\n'.join(job.log), encoding='utf-8')
+            kind, stage, _ = diagnostics.classify(job.log)
+            head = (f'{time.strftime("%Y-%m-%d %H:%M:%S")}  kod={code}  kalite={job.quality}  '
+                    f'tur={kind}  asama={stage or "-"}\nkaynak: {diagnostics.scrub(target)}\n\n')
+            path = LOGS / f'{job.gid}-{job.candidate}.txt'
+            path.write_text(head + diagnostics.scrub('\n'.join(job.log)), encoding='utf-8')
+            if self.diagnostics and kind in ('cloudflare', 'forbidden', 'expired', 'notfound'):
+                threading.Thread(target=self._probe_into, args=(path, target, job.user_agent, job.referer),
+                                 daemon=True, name='video-probe').start()
         except OSError:
             pass
+
+    @staticmethod
+    def _probe_into(path, target, user_agent, referer):
+        try:
+            line = diagnostics.format_probe(diagnostics.probe_headers(target, user_agent, referer))
+            with open(path, 'a', encoding='utf-8') as f:
+                f.write('\n\n' + line + '\n')
+        except OSError:
+            pass
+
+    def versions(self):
+        """Installed engine versions/paths for the diagnostics screen."""
+        info = {}
+        try:
+            info['yt-dlp'] = (self.tools.folder / 'yt-dlp' / 'VERSION').read_text().strip()
+        except OSError:
+            info['yt-dlp'] = 'kurulu' if self.tools.ytdlp() else 'yok'
+        info['deno'] = 'kurulu' if self.tools.deno() else 'yok'
+        info['ffmpeg'] = 'kurulu' if self.tools.ffmpeg_dir() else 'yok'
+        return info
 
     def _stop(self, job, status):
         proc = job.proc
@@ -707,5 +721,5 @@ class VideoManager:
         return {'gid': job.gid, 'status': job.status, 'totalLength': str(int(total)), 'completedLength': str(int(done)),
                 'downloadSpeed': str(int(job.speed)), 'connections': '0',
                 'files': [{'path': name, 'uris': [{'uri': job.url}]}],
-                'errorMessage': job.error, 'dsKind': 'video', 'dsNote': note,
+                'errorMessage': job.error, 'dsKind': 'video', 'dsNote': note, 'dsErrorKind': job.error_kind,
                 'dsQuality': QUALITY_LABELS.get(job.quality, job.quality)}

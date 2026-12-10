@@ -384,7 +384,10 @@ class App(tk.Tk):
             cfg=json.loads((DATA/'settings-v3.json').read_text());self.browser_folder=str(cfg['folder']);self.browser_count=max(1,min(16,int(cfg['count'])))
         except Exception:pass
         self.auto_update=tk.BooleanVar(master=self,value=True);self.update_release=None;self.update_busy=False;self._update_notified=None
-        try:self.auto_update.set(bool(json.loads((DATA/'settings-v3.json').read_text()).get('auto_update',True)))
+        self.diagnostics=tk.BooleanVar(master=self,value=False);self._diag=False
+        try:
+            _cfg=json.loads((DATA/'settings-v3.json').read_text())
+            self.auto_update.set(bool(_cfg.get('auto_update',True)));self._diag=bool(_cfg.get('diagnostics',False));self.diagnostics.set(self._diag)
         except Exception:pass
         self.url = tk.StringVar(); self.folder = tk.StringVar(value=self.browser_folder); self.count = tk.IntVar(value=self.browser_count)
         self.status = tk.StringVar(value='İndirme motoru başlatılıyor…'); self.detail = tk.StringVar(value='Bir indirme seçin.')
@@ -413,6 +416,8 @@ class App(tk.Tk):
         try:
             if self.folder.get().strip(): self.browser_folder=self.folder.get().strip()
             if 1<=self.count.get()<=16: self.browser_count=self.count.get()
+            self._diag=bool(self.diagnostics.get())
+            if getattr(self,'videos',None) is not None: self.videos.diagnostics=self._diag
         except (tk.TclError,ValueError): pass
 
     def frameless(self,w):
@@ -714,6 +719,12 @@ class App(tk.Tk):
         tk.Checkbutton(row,text='Yeni sürümleri otomatik denetle',variable=self.auto_update,bg=BG,fg=FG,activebackground=BG,activeforeground=ACCENT,selectcolor=CARD,highlightthickness=0,bd=0,anchor='w',font=('Segoe UI',10),cursor='hand2').pack(side='left')
         RoundedButton(row,text='Şimdi denetle',command=lambda:self.check_updates(manual=True)).pack(side='right')
         tk.Label(body,text=f'Yüklü sürüm: {VERSION}. Güncelleme GitHub sürümlerinden indirilir; ayarların, geçmişin ve yarım kalan indirmelerin korunur.',font=('Segoe UI',9),fg=MUTED,bg=BG,justify='left',anchor='w',wraplength=ui_scale(self,390)).pack(fill='x',pady=(2,10))
+        self.label(body,'Tanılama',bold=True).pack(anchor='w',pady=(10,0))
+        row=tk.Frame(body,bg=BG);row.pack(fill='x',pady=(4,2))
+        tk.Checkbutton(row,text='Gelişmiş tanılama (sorun giderme kayıtları)',variable=self.diagnostics,bg=BG,fg=FG,activebackground=BG,activeforeground=ACCENT,selectcolor=CARD,highlightthickness=0,bd=0,anchor='w',font=('Segoe UI',10),cursor='hand2').pack(side='left')
+        RoundedButton(row,text='Kayıt klasörü',command=self.open_diagnostics_folder).pack(side='right')
+        ver=' · '.join(f'{k}: {v}' for k,v in (self.videos.versions().items() if getattr(self,'videos',None) else [('video araçları','—')]))
+        tk.Label(body,text=f'İndirme motorları → {ver}. Kayıtlarda oturum bilgileri (çerez, kimlik) saklanmaz.',font=('Segoe UI',9),fg=MUTED,bg=BG,justify='left',anchor='w',wraplength=ui_scale(self,390)).pack(fill='x',pady=(2,8))
         RoundedButton(body,text='Kaydet',style='Accent.TButton',command=lambda:(self.save_settings(),self.close_settings())).pack(side='bottom',anchor='e')
         w.update_idletasks();width=ui_scale(self,440);height=max(ui_scale(self,300),p.winfo_reqheight()+2)
         l,t,r,b=self.work_area();x=self.winfo_rootx()+(self.winfo_width()-width)//2;y=self.winfo_rooty()+(self.winfo_height()-height)//2
@@ -736,7 +747,7 @@ class App(tk.Tk):
         except Exception as e:self.notify('Tarayıcı',self.friendly_error(e),'error',parent=parent or self)
     def save_settings(self):
         try:
-            self.sync_settings();DATA.mkdir(parents=True,exist_ok=True);atomic_json(DATA/'settings-v3.json',{'folder':self.browser_folder,'count':self.browser_count,'auto_update':bool(self.auto_update.get())});self.status.set('Ayarlar kaydedildi.')
+            self.sync_settings();DATA.mkdir(parents=True,exist_ok=True);atomic_json(DATA/'settings-v3.json',{'folder':self.browser_folder,'count':self.browser_count,'auto_update':bool(self.auto_update.get()),'diagnostics':bool(self.diagnostics.get())});self.status.set('Ayarlar kaydedildi.')
         except Exception as e: self.status.set(str(e))
     def bulk(self,action,source='main'):
         if not self.ready or self.closing:return
@@ -974,6 +985,13 @@ class App(tk.Tk):
         except Exception as e:
             self.update_busy=False;self.update_btn.configure(state='normal',text='Güncelle');self.notify('Güncelleme',str(e),'error');return
         LOG.info('Update installer started: %s',script);self.update_text.configure(text='Kurulum başlatıldı; uygulama kapanıyor…');self.on_close()
+    def open_diagnostics_folder(self):
+        from video import LOGS
+        try:
+            LOGS.mkdir(parents=True,exist_ok=True)
+            if os.name=='nt':os.startfile(str(LOGS))
+            else:subprocess.Popen(['xdg-open',str(LOGS)])
+        except Exception as e:self.status.set(str(e))
     def open_default_folder(self):
         try:
             p=Path(self.browser_folder);p.mkdir(parents=True,exist_ok=True)
@@ -1070,7 +1088,7 @@ class App(tk.Tk):
         self.notify('İndirme iptal edilsin mi?',filename(d)+'\n\nİş listeden kaldırılır. Varsayılan olarak kısmi dosya saklanır.' if path else filename(d)+'\n\nDosya konumu henüz doğrulanamadı; yalnızca indirme iptal edilir.','warning',parent=parent,confirm=lambda delete=None:self.request_action('cancel',gid,source,delete),delete_path=path)
 
     def worker(self):
-        try: self.engine.start(); history=History(); marker=Marker(); self.videos=videos=VideoManager(); LOG.info('Engine ready'); self.events.put(('ready',None))
+        try: self.engine.start(); history=History(); marker=Marker(); self.videos=videos=VideoManager(); videos.diagnostics=self._diag; LOG.info('Engine ready'); self.events.put(('ready',None))
         except Exception as e: LOG.exception('Engine startup failed'); self.engine.close(); self.events.put(('fatal',str(e))); return
         last=0
         try:

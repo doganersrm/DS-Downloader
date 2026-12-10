@@ -26,6 +26,7 @@ function svg(path) {
 }
 const ICON_DOWNLOAD = 'M12 4v11m-5-5 5 5 5-5M5 20h14';
 const ICON_CHECK = 'm5 12 5 5 9-10';
+const ICON_BROWSER = 'M4 5h16v11H4z M4 16l4-4 3 3 4-5 5 6';   // alternative: let the browser download it
 
 async function send(url, button) {
   status('Aktarılıyor…');
@@ -44,6 +45,17 @@ async function send(url, button) {
 })();
 for (const key of ['auto', 'overlay', 'videoBar', 'sendCookies', 'minMB'])
   $(key).addEventListener('change', () => chrome.storage.local.set({ [key]: key === 'minMB' ? Number($(key).value) : $(key).checked }));
+
+// Alternative path for content you can already download: hand the URL to the browser's own
+// download manager (chrome.downloads). Uses the browser as-is; nothing is bypassed.
+async function browserDownload(url, button) {
+  if (!/^https?:/i.test(url)) { status('Bu bağlantı tarayıcıyla indirilemez.'); return; }
+  try {
+    await chrome.downloads.download({ url });
+    status('Tarayıcı indirmesi başlatıldı.');
+    if (button) { button.replaceChildren(svg(ICON_CHECK)); button.classList.add('done'); }
+  } catch (e) { status('Tarayıcı indirmesi başlatılamadı: ' + e.message); }
+}
 
 $('send').onclick = () => send($('url').value.trim());
 $('url').addEventListener('keydown', e => { if (e.key === 'Enter') $('send').click(); });
@@ -89,9 +101,11 @@ $('scan').onclick = async () => {
       const name = document.createElement('span'); name.className = 'name'; name.textContent = info.name;
       const host = document.createElement('span'); host.className = 'host'; host.textContent = info.host;
       txt.append(name, host);
+      const alt = document.createElement('button'); alt.title = 'Tarayıcıyla indir'; alt.setAttribute('aria-label', alt.title);
+      alt.append(svg(ICON_BROWSER)); alt.onclick = () => browserDownload(x.url, alt);
       const btn = document.createElement('button'); btn.title = 'DS Downloader ile indir'; btn.setAttribute('aria-label', btn.title);
       btn.append(svg(ICON_DOWNLOAD)); btn.onclick = () => send(x.url, btn);
-      row.append(badge, txt, btn); $('list').append(row);
+      row.append(badge, txt, alt, btn); $('list').append(row);
     }
     status(result.length ? `${result.length} dosya bulundu.` : 'İndirilebilir dosya bulunamadı.');
   } catch (e) { status('Bu sayfa taranamadı: ' + e.message); }

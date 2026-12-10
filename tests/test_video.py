@@ -12,9 +12,9 @@ _TEMP=tempfile.TemporaryDirectory();os.environ['LOCALAPPDATA']=_TEMP.name
 import video, updater
 from bridge import DuplicateDownload
 
-assert video.friendly('ERROR: [youtube] abc: Sign in to confirm you’re not a bot').startswith('Site oturum')
-assert video.friendly('ERROR: This video is DRM protected')=='Bu video DRM ile korunuyor; indirilemez. (This video is DRM protected)'
-assert video.friendly('ERROR: [generic] something odd')=='something odd'
+assert video.friendly('ERROR: [youtube] abc: Sign in to confirm you’re not a bot').startswith('Bu içerik oturum')
+assert video.friendly('ERROR: This video is DRM protected')=='Bu içerik DRM ile korunuyor; indirilemez.'
+assert 'something odd' in video.friendly('ERROR: [generic] something odd')
 
 # Tools download: only verified files are kept; packages are unpacked safely.
 def zipof(entries):
@@ -81,6 +81,11 @@ delay={'s':0.0};REF={'url':''}
 class Slow(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*a):pass
     def send_head(self):
+        if self.path.startswith('/cf/'):                              # mimic a Cloudflare challenge
+            body=b'<html><head><title>Just a moment...</title></head><body>challenge-platform</body></html>'
+            self.send_response_only(403);self.send_header('Server','cloudflare');self.send_header('cf-ray','9ab12cd34ef-IST')
+            self.send_header('cf-mitigated','challenge');self.send_header('Content-Length',str(len(body)));self.end_headers()
+            self.wfile.write(body);return None
         # /private/...: like a site that serves its player only to its own visitors.
         if self.path.startswith('/private/'):
             h=self.headers
@@ -141,16 +146,16 @@ try:
 
     # 4b) Page fails, captured stream link has expired (404): the page's error is reported, not the 404.
     g=m.add(base+'/page.html?y',str(out/'expired'),media=[base+'/gone.m3u8'])
-    d=until(m,g,lambda d:d['status']=='error');assert 'Unsupported URL' in d['errorMessage'] and '404' not in d['errorMessage'],d['errorMessage']
+    d=until(m,g,lambda d:d['status']=='error');assert d['dsErrorKind']=='unsupported' and '404' not in d['errorMessage'],(d['dsErrorKind'],d['errorMessage'])
     # 5) Nothing playable: friendly error, resumable from the card.
     g=m.add(base+'/page.html?x',str(out/'err'));d=until(m,g,lambda d:d['status']=='error')
-    assert d['errorMessage'].startswith('Bu sayfada indirilebilir bir video bulunamadı. (Unsupported URL'),d['errorMessage']
+    assert d['errorMessage'].startswith('Bu sayfada indirilebilir bir video bulunamadı.') and d['dsErrorKind']=='unsupported',d['errorMessage']
     assert list(video.LOGS.glob(g+'-*.txt')),'failure log written'
     m.action('resume',g);assert m.snapshot()[g]['status']=='waiting';m.action('clear',g)
 
     # 6) Site that checks the browser's cookie, User-Agent and Referer.
     g=m.add(base+'/private/master.m3u8',str(out/'private-no'));d=until(m,g,lambda d:d['status']=='error')
-    assert '403' in d['errorMessage'],d['errorMessage']
+    assert '403' in d['errorMessage'] and d['dsErrorKind'] in ('forbidden','cloudflare'),(d['dsErrorKind'],d['errorMessage'])
     cookie={'name':'sid','value':'s3cret','domain':'127.0.0.1','path':'/','secure':False,'httpOnly':True,'hostOnly':True,'expires':0}
     delay['s']=0.02
     g=m.add(base+'/private/master.m3u8?ok',str(out/'private'),user_agent='DS-Test-UA/1.0',referer=base+'/article',cookies=[cookie])
@@ -161,6 +166,20 @@ try:
     assert sorted(streams(d['files'][0]['path']))==['audio','video']
     assert not (video.COOKIES/f'{g}.txt').exists() and m.jobs[g].cookies==[] and 's3cret' not in state.read_text()
     saved=json.loads(state.read_text());assert any(j['user_agent']=='DS-Test-UA/1.0' and j['referer']==base+'/article' for j in saved)
+    m.action('clear',g)
+
+    # 7) Cloudflare challenge: classified distinctly, message points to the browser; log scrubbed + probed (diagnostics on).
+    m.diagnostics=True
+    g=m.add(base+'/cf/master.m3u8',str(out/'cf'),user_agent='DS-Test-UA/1.0',referer=base+'/watch',
+            cookies=[{'name':'sid','value':'SEKRET','domain':'127.0.0.1','path':'/','secure':False,'httpOnly':False,'hostOnly':True,'expires':0}])
+    d=until(m,g,lambda d:d['status']=='error')
+    assert d['dsErrorKind']=='cloudflare' and 'tarayıcıda' in d['errorMessage'].lower(),(d['dsErrorKind'],d['errorMessage'])
+    log=next(iter(video.LOGS.glob(g+'-*.txt')))
+    assert 'SEKRET' not in log.read_text(encoding='utf-8'),'cookie value leaked into log'   # sensitive data never logged
+    for _ in range(60):                                                                      # probe runs in the background
+        if 'TANI ' in log.read_text(encoding='utf-8'):break
+        time.sleep(.1)
+    text=log.read_text(encoding='utf-8');assert 'cf-ray=9ab12cd34ef-IST' in text and 'Cloudflare=evet' in text,text[-300:]
     m.close()
     print('Video: merge, pause/resume, restart resume, cancel cleanup, media fallback, errors and tool checks passed')
 finally:

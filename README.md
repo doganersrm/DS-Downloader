@@ -119,6 +119,7 @@ Otomatik denetimi **Ayarlar → Güncellemeler** bölümünden kapatabilir veya 
 - **Eklentiden:** Eklenti penceresindeki **Bu sayfadaki videoyu indir** düğmesine bas.
 - **Uygulamadan:** YouTube gibi bir video sayfasının bağlantısını ana pencereye yapıştır ve İndir'e bas.
 - Görüntü ve ses ayrı geliyorsa otomatik olarak tek bir MP4 dosyasında birleştirilir. Video indirmeleri de duraklatılabilir, sürdürülebilir ve uygulama yeniden açıldığında kaldığı yerden devam eder.
+- **YouTube güncellemeleri:** YouTube sık değişir ve yt-dlp'nin güncel olması gerekir. Uygulama yt-dlp'yi birkaç günde bir kendisi günceller; videolar birden inmemeye başlarsa Ayarlar → **Video araçlarını güncelle** ile hemen güncelleyebilirsiniz.
 - **İlk kullanım:** yt-dlp ve ffmpeg ilk video indirmesinde bir kez, resmi GitHub sayfalarından indirilir (yaklaşık 160 MB: yt-dlp, YouTube doğrulaması için Deno ve ffmpeg) ve SHA-256 özetleriyle doğrulanır. yt-dlp, siteler değiştikçe çalışmaya devam etmesi için birkaç günde bir kendini günceller.
 - İndirme başarısız olursa kartta anlaşılır bir mesaj çıkar ve hata türü ayırt edilir: normal erişim reddi (403), bağlantının süresinin dolması, oturum gerektirmesi ya da **Cloudflare doğrulaması**. Cloudflare doğrulaması isteyen bir video otomatik indirilemez; bu durumda uygulama videoyu tarayıcıda açmanı söyler. DS Downloader bu tür site korumalarını aşmaya çalışmaz.
 - Zaten indirebildiğin dosyalar için eklenti penceresindeki dosya listesinde **Tarayıcıyla indir** seçeneği vardır; dosyayı tarayıcının kendi indirme yöneticisine verir.

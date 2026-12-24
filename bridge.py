@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 DATA = Path(os.getenv('LOCALAPPDATA', str(Path.home()/'.local'/'share'))) / 'DSDownloaderV2'
 INBOX = DATA/'inbox'
-MAX_MESSAGE = 65536
+MAX_MESSAGE = 4 * 1024 * 1024
 
 def valid_url(url):
     if not isinstance(url,str) or len(url)>16000 or any(ord(c)<32 for c in url):
@@ -33,18 +33,22 @@ def atomic_json(path, obj):
         tmp.unlink(missing_ok=True)
 
 COOKIE_DOMAIN=re.compile(r'\.?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*')
+COOKIE_BUDGET=256*1024   # keep the cookie file (and the native message) well bounded
 def valid_cookies(cookies):
-    """Browser cookies for a video request: bounded, and safe for a tab-separated cookie file."""
-    if not isinstance(cookies,list) or len(cookies)>150: raise ValueError('Çerez listesi geçersiz.')
-    clean=[]
-    for c in cookies:
-        if not isinstance(c,dict): raise ValueError('Çerez geçersiz.')
+    """Clean browser cookies for a video request. Best-effort: invalid cookies are
+    skipped, not fatal, and a single odd cookie never blocks the download."""
+    if not isinstance(cookies,list): return []
+    clean=[];size=0
+    for c in cookies[:300]:
+        if not isinstance(c,dict): continue
         name,value,domain,path=(c.get(k) for k in ('name','value','domain','path'))
-        if not all(isinstance(x,str) for x in (name,value,domain,path)): raise ValueError('Çerez geçersiz.')
-        if not (0<len(name)<=256 and len(value)<=4096 and 0<len(domain)<=253 and path.startswith('/') and len(path)<=1024):
-            raise ValueError('Çerez geçersiz.')
+        if not all(isinstance(x,str) for x in (name,value,domain,path)): continue
+        if not (0<len(name)<=256 and len(value)<=8192 and 0<len(domain)<=253 and path.startswith('/') and len(path)<=1024):
+            continue
         if any(ord(ch)<32 or ord(ch)==127 for ch in name+value+path) or not COOKIE_DOMAIN.fullmatch(domain):
-            raise ValueError('Çerez geçersiz.')
+            continue
+        size+=len(name)+len(value)+len(domain)+len(path)
+        if len(clean)>=200 or size>COOKIE_BUDGET: break
         expires=c.get('expires',0)
         clean.append({'name':name,'value':value,'domain':domain.lower(),'path':path,'secure':bool(c.get('secure')),
                       'httpOnly':bool(c.get('httpOnly')),'hostOnly':bool(c.get('hostOnly')),
@@ -79,8 +83,11 @@ def validate(msg):
             ua=headers.get('User-Agent')
             if isinstance(ua,str) and 0<len(ua)<=512 and all(32<=ord(c)<127 for c in ua):data['user_agent']=ua
             if headers.get('Referer'):data['referer']=valid_url(headers['Referer'])
-        cookies=msg.get('cookies')
-        if cookies is not None:data['cookies']=valid_cookies(cookies)
+        try:
+            cleaned=valid_cookies(msg.get('cookies')) if msg.get('cookies') is not None else []
+        except Exception:
+            cleaned=[]
+        if cleaned:data['cookies']=cleaned
         return data
     if op in ('commit','abort'):
         gid=msg.get('gid','')

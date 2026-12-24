@@ -67,8 +67,8 @@ const tick=()=>new Promise(r=>setTimeout(r,20));
   t=setup(undefined,{sendCookies:false},jar);
   await t.message({type:'video',url:'https://video.example.com/w/9'},{tab:{id:5,url:'https://video.example.com/w/9'}});
   assert.equal(t.sent[0].cookies,undefined);assert.equal(t.sent[0].headers['User-Agent'],'Chrome');
-  // Size bound: never more than 150 cookies.
+  // Size bound: capped (200) so the native message stays bounded.
   t=setup(undefined,{},Array.from({length:400},(_,i)=>({host:'big.example.com',name:'c'+i,value:'v',domain:'big.example.com',path:'/',secure:false,httpOnly:false,hostOnly:true,session:true})));
-  await t.message({type:'video',url:'https://big.example.com/v'},{tab:{id:6,url:'https://big.example.com/v'}});assert.equal(t.sent[0].cookies.length,150);
+  await t.message({type:'video',url:'https://big.example.com/v'},{tab:{id:6,url:'https://big.example.com/v'}});assert.equal(t.sent[0].cookies.length,200);
   console.log('12 extension video request checks passed');
 })().catch(e=>{console.error(e);process.exit(1)});

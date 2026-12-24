@@ -281,22 +281,27 @@ class Tools:
         os.replace(tmp, dest)
 
     # Updates ---------------------------------------------------------------
-    def update_ytdlp_async(self):
+    def update_ytdlp_async(self, force=False, done=None):
         """Keep yt-dlp current (sites, YouTube above all, change often).
 
         The unpacked build cannot update itself, so the new release is
         downloaded and verified into yt-dlp.next; apply_update() swaps it in
-        when no video is downloading.
+        when no video is downloading. force=True ignores the 3-day timer so the
+        user can update right away when YouTube changes.
         """
         stamp = self.folder / 'last-update'
         if os.name != 'nt' or not (self.folder / 'yt-dlp' / 'yt-dlp.exe').is_file() or self.next_ready:
+            if done:
+                done(False, 'guncel' if os.name == 'nt' else 'desteklenmiyor')
             return
-        try:
-            if time.time() - float(stamp.read_text()) < UPDATE_EVERY:
-                return
-        except (OSError, ValueError):
-            pass
+        if not force:
+            try:
+                if time.time() - float(stamp.read_text()) < UPDATE_EVERY:
+                    return
+            except (OSError, ValueError):
+                pass
         def run():
+            updated, note = False, ''
             try:
                 opener = updater._opener(); tag = self.latest_ytdlp(opener)
                 try:
@@ -305,12 +310,17 @@ class Tools:
                     installed = ''
                 if tag and tag != installed:
                     self._install_ytdlp(self.folder / 'yt-dlp.next', opener, 'yt-dlp güncelleniyor', 0, 100)
-                    self.next_ready = True
+                    self.next_ready = True; updated = True; note = tag
+                else:
+                    note = installed or tag
                 stamp.write_text(str(time.time()))
-            except Exception:
+            except Exception as e:
                 shutil.rmtree(self.folder / 'yt-dlp.next', ignore_errors=True)
+                note = 'hata'
             finally:
                 self.status = ''
+                if done:
+                    done(updated, note)
         threading.Thread(target=run, daemon=True, name='yt-dlp-update').start()
 
     def apply_update(self):

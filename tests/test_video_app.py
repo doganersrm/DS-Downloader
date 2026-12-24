@@ -21,6 +21,17 @@ v=bridge.validate(msg);assert v['user_agent']=='Mozilla/5.0 Test' and v['referer
 for bad in ({'User-Agent':'x\r\nX-Evil: 1'},{'Referer':'javascript:alert(1)'}):
     try:assert 'user_agent' not in bridge.validate({**msg,'headers':bad,'cookies':[]})
     except ValueError:pass
+# Cookies are best-effort: a bad, oversized or huge cookie set must NOT fail the video request
+# (this is what made logged-in YouTube report "Aktarılamadı").
+bad_set=[ck,{'name':'LOGIN_INFO','value':'A'*6000,'domain':'.youtube.com','path':'/'},   # large but kept
+         {'name':'x','value':'y','domain':'not a domain','path':'bad'},                   # invalid -> skipped
+         'notadict',{'name':'z'}]                                                          # junk -> skipped
+v=bridge.validate({**msg,'cookies':bad_set})
+assert v.get('user_agent')=='Mozilla/5.0 Test' and [c['name'] for c in v.get('cookies',[])]==['sid','LOGIN_INFO'],v.get('cookies')
+huge=[dict(ck,name=f'c{i}',value='v'*800) for i in range(400)]
+v=bridge.validate({**msg,'cookies':huge});assert 0<len(v['cookies'])<=200,len(v['cookies'])
+# A cookie-heavy message that used to exceed the old 64 KB cap is now accepted.
+assert bridge.MAX_MESSAGE>=1024*1024
 import handoff,time as _t
 class FakeVideos:
     def add(self,*a,**k):self.args=(a,k);return '00000000000000ab'

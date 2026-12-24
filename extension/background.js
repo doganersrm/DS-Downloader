@@ -52,9 +52,9 @@ async function collectCookies(urls){
   try{found=found.concat(await chrome.cookies.getAll({url,partitionKey:{}}));}catch{}   // partitioned (embedded players)
   for(const c of found){
    const key=c.domain+'|'+c.path+'|'+c.name;
-   if(out.has(key)||c.value.length>4096||c.name.length>256)continue;
+   if(out.has(key)||c.value.length>8192||c.name.length>256)continue;
    size+=c.name.length+c.value.length+c.domain.length+c.path.length+60;
-   if(out.size>=150||size>30000)return [...out.values()];
+   if(out.size>=200||size>200000)return [...out.values()];
    out.set(key,{name:c.name,value:c.value,domain:c.domain,path:c.path,secure:c.secure,httpOnly:c.httpOnly,hostOnly:c.hostOnly,expires:c.session?0:Math.floor(c.expirationDate||0)});
   }
  }

@@ -723,6 +723,7 @@ class App(tk.Tk):
         row=tk.Frame(body,bg=BG);row.pack(fill='x',pady=(4,2))
         tk.Checkbutton(row,text='Gelişmiş tanılama (sorun giderme kayıtları)',variable=self.diagnostics,bg=BG,fg=FG,activebackground=BG,activeforeground=ACCENT,selectcolor=CARD,highlightthickness=0,bd=0,anchor='w',font=('Segoe UI',10),cursor='hand2').pack(side='left')
         RoundedButton(row,text='Kayıt klasörü',command=self.open_diagnostics_folder).pack(side='right')
+        RoundedButton(row,text='Video araçlarını güncelle',command=self.update_video_tools).pack(side='right',padx=(0,4))
         ver=' · '.join(f'{k}: {v}' for k,v in (self.videos.versions().items() if getattr(self,'videos',None) else [('video araçları','—')]))
         tk.Label(body,text=f'İndirme motorları → {ver}. Kayıtlarda oturum bilgileri (çerez, kimlik) saklanmaz.',font=('Segoe UI',9),fg=MUTED,bg=BG,justify='left',anchor='w',wraplength=ui_scale(self,390)).pack(fill='x',pady=(2,8))
         RoundedButton(body,text='Kaydet',style='Accent.TButton',command=lambda:(self.save_settings(),self.close_settings())).pack(side='bottom',anchor='e')
@@ -985,6 +986,12 @@ class App(tk.Tk):
         except Exception as e:
             self.update_busy=False;self.update_btn.configure(state='normal',text='Güncelle');self.notify('Güncelleme',str(e),'error');return
         LOG.info('Update installer started: %s',script);self.update_text.configure(text='Kurulum başlatıldı; uygulama kapanıyor…');self.on_close()
+    def update_video_tools(self):
+        v=getattr(self,'videos',None)
+        if v is None:self.notify('Video araçları','Video motoru henüz hazır değil, birkaç saniye sonra tekrar deneyin.');return
+        if os.name!='nt':self.notify('Video araçları','Bu sistemde yt-dlp PATH üzerinden kullanılır; buradan güncellenmez.');return
+        self.status.set('Video araçları denetleniyor…')
+        v.tools.update_ytdlp_async(force=True,done=lambda updated,note:self.events.put(('tools_update',(updated,note))))
     def open_diagnostics_folder(self):
         from video import LOGS
         try:
@@ -1206,6 +1213,12 @@ class App(tk.Tk):
                     self.show_detail();self.update_mini()
                 elif event=='duplicate': self.notify('Tekrarlanan indirme',data,'warning')
                 elif event=='cleaned':self.status.set(f'{data} kayıt temizlendi')
+                elif event=='tools_update':
+                    updated,note=data
+                    if note=='hata':self.notify('Video araçları','Güncelleme indirilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.','error')
+                    elif updated:self.notify('Video araçları',f'Yeni yt-dlp ({note}) indirildi; aktif indirme yokken kendiliğinden devreye girecek.')
+                    else:self.notify('Video araçları',f'yt-dlp zaten güncel ({note}).')
+                    self.status.set('')
                 elif event=='update_found':self.on_update_found(*data)
                 elif event=='update_progress':
                     if self.update_busy:self.update_text.configure(text=f'Güncelleme indiriliyor… %{data:.0f}')
